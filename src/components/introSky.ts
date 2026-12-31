@@ -1,26 +1,32 @@
-import { skyField } from './studio'
+import { skyField, waveRegion, waveTime } from './studio'
 
 // Only the wave field is copied. Glyphs stay in the browser's text layer,
 // with their original font metrics, selection and accessibility semantics.
-function ink(selector: string, offset = 0, span = 1) {
+function ink(selector: string) {
   const host = document.querySelector<HTMLElement>(selector)
   if (!host) return
   const layer = document.createElement('canvas')
   layer.className = 'waveInk'
   layer.setAttribute('aria-hidden', 'true')
-  layer.width = Math.ceil(432 * span)
+  layer.width = 432
   layer.height = 96
   const ctx = layer.getContext('2d', { alpha: false })
   if (!ctx) return
   host.append(layer)
   return {
-    paint(source: HTMLCanvasElement) {
+    paint(source: HTMLCanvasElement, surface: DOMRectReadOnly) {
+      // Crop the part behind these glyphs, including any GSAP scale or
+      // translation. Canvas resolution only changes sample density.
+      const box = layer.getBoundingClientRect()
+      if (!box.width || !box.height) return
+      const sx = source.width / surface.width
+      const sy = source.height / surface.height
       ctx.drawImage(
         source,
-        source.width * offset,
-        0,
-        source.width * span,
-        source.height,
+        (box.left - surface.left) * sx,
+        (box.top - surface.top) * sy,
+        box.width * sx,
+        box.height * sy,
         0,
         0,
         layer.width,
@@ -64,10 +70,9 @@ export function installAtmosphere() {
     `#version 300 es
     precision highp float;
     in vec2 st;
-    uniform float elapsed;
     out vec4 color;
     ${skyField}
-    void main(){ color=vec4(atmosphere(st,elapsed),1.); }`,
+    void main(){ color=vec4(atmosphere(st),1.); }`,
   )
   gl.linkProgram(program)
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
@@ -75,29 +80,25 @@ export function installAtmosphere() {
     return
   }
   gl.useProgram(program)
-  const time = gl.getUniformLocation(program, 'elapsed')
+  const time = gl.getUniformLocation(program, 'waveTime')
+  const rect = gl.getUniformLocation(program, 'waveRect')
+  const region = new Float32Array(4)
   const intro = document.querySelector<HTMLElement>('.intro')!
   const surround = intro.querySelector<HTMLElement>('.introSky')!
   const copy = document.querySelector<HTMLElement>('.hero .copy')
   const footer = document.querySelector<HTMLElement>('#contact')!
   const initializing = () => document.documentElement.classList.contains('initializing')
   const signature = initializing()
-    ? [
-        ink('.signature b:first-child', 0, 0.6),
-        ink('.signature b:last-child', 0.6, 0.4),
-        ink('.number', 0.25, 0.5),
-      ]
+    ? [ink('.signature b:first-child'), ink('.signature b:last-child'), ink('.number')]
     : []
-  const greeting = initializing()
-    ? [ink('.greeting b:first-child', 0, 0.57), ink('.greeting b:last-child', 0.57, 0.43)]
-    : []
-  const title = [ink('.copy h1 span', 0, 0.24), ink('.copy h1 b', 0.24, 0.76), ink('.copy p')]
+  const greeting = initializing() ? [ink('.greeting b:first-child'), ink('.greeting b:last-child')] : []
+  const title = [ink('.copy h1 span'), ink('.copy h1 b'), ink('.copy p')]
 
   let showTitle = false
   let showFooter = false
   let frame = 0
-  let elapsed = 0
-  let last = 0
+  let last = -1
+  let previousScroll = 0
   let display: HTMLElement | null = null
   let sizeChanged = true
   const resize = () => {
@@ -110,12 +111,14 @@ export function installAtmosphere() {
   const bounds = new ResizeObserver(() => {
     sizeChanged = true
   })
-  const draw = (now: number) => {
+  const draw = () => {
     frame = requestAnimationFrame(draw)
-    if (last && now - last < 1000 / 30 - 1) return
-    if (last) elapsed += Math.min(now - last, 100) / 1000
-    last = now
+    const tick = waveTime()
     const opening = initializing()
+    // Update the cutout position on every scroll frame, even between sky ticks.
+    if (!opening && tick === last && scrollY === previousScroll && !sizeChanged) return
+    last = tick
+    previousScroll = scrollY
     const phase = intro.dataset.phase
     const framing = phase === 'frame' || phase === 'reveal'
     const host = opening && framing ? surround : !opening && showFooter ? footer : null
@@ -129,14 +132,17 @@ export function installAtmosphere() {
       }
       sizeChanged = true
     }
+    const surface = (host ?? (opening ? surround : copy))?.getBoundingClientRect()
+    if (!surface?.width || !surface.height) return
     if (sizeChanged) resize()
-    gl.uniform1f(time, elapsed)
+    gl.uniform4fv(rect, waveRegion(surface, region))
+    gl.uniform1f(time, tick)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     if (opening) {
-      if (!framing) signature.forEach((layer) => layer?.paint(canvas))
-      if (phase === 'greeting' || framing) greeting.forEach((layer) => layer?.paint(canvas))
+      if (!framing) signature.forEach((layer) => layer?.paint(canvas, surface))
+      if (phase === 'greeting' || framing) greeting.forEach((layer) => layer?.paint(canvas, surface))
     }
-    if (showTitle && (!opening || phase === 'reveal')) title.forEach((layer) => layer?.paint(canvas))
+    if (showTitle && (!opening || phase === 'reveal')) title.forEach((layer) => layer?.paint(canvas, surface))
   }
 
   function sync() {
@@ -144,7 +150,8 @@ export function installAtmosphere() {
       if (!frame) frame = requestAnimationFrame(draw)
     } else {
       cancelAnimationFrame(frame)
-      frame = last = 0
+      frame = 0
+      last = -1
     }
   }
   const observer = new IntersectionObserver((entries) => {

@@ -12,7 +12,7 @@ import {
 } from '@react-three/rapier'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as T from 'three'
-import { vertex, fragment, skyVertex, skyFragment } from './studio'
+import { vertex, fragment, skyVertex, skyFragment, waveRegion, waveTime } from './studio'
 
 type Props = { active: boolean; lost: () => void }
 type Form = [number, number, number, number, number, number, number, number]
@@ -73,6 +73,10 @@ function Bodies({ active, ready, lost }: Props & { ready: () => void }) {
   const aim = useMemo(() => new T.Vector2(100, 100), [])
   const simulation = useRef(0)
   const sky = useRef<T.ShaderMaterial>(null)
+  const skyUniforms = useMemo(
+    () => ({ waveTime: { value: 0 }, waveRect: { value: new Float32Array(4) } }),
+    [],
+  )
   const layout = useMemo(() => {
     const factor = Math.min(1, width / height / (small ? 1 : 2.45))
     return forms.map(([u, v, z, size, kind, tube, rx, ry], i) => {
@@ -111,7 +115,6 @@ function Bodies({ active, ready, lost }: Props & { ready: () => void }) {
     const dt = 1 / 60
     // Slow only the ambient motion. Keep the sky, collisions and pointer on real time.
     simulation.current += dt
-    if (sky.current) sky.current.uniforms.elapsed.value = simulation.current
     const drift = 0.74
     const t = simulation.current * drift
     rig.pointer.value.lerp(aim, 0.17)
@@ -148,6 +151,12 @@ function Bodies({ active, ready, lost }: Props & { ready: () => void }) {
     })
   })
   useFrame(({ scene, camera }) => {
+    // The refraction prepass and the final render use the same screen-space sky.
+    if (sky.current) {
+      const { uniforms } = sky.current
+      uniforms.waveTime.value = waveTime()
+      waveRegion(gl.domElement.getBoundingClientRect(), uniforms.waveRect.value)
+    }
     const tint = crimsonMix()
     finishes.current.forEach((material) => {
       if (!material) return
@@ -179,10 +188,10 @@ function Bodies({ active, ready, lost }: Props & { ready: () => void }) {
       <mesh frustumCulled={false} renderOrder={-1}>
         <planeGeometry args={[2, 2]} />
         <shaderMaterial
-          ref={sky}
           vertexShader={skyVertex}
           fragmentShader={skyFragment}
-          uniforms={rig}
+          ref={sky}
+          uniforms={skyUniforms}
           depthWrite={false}
         />
       </mesh>

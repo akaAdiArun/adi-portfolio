@@ -19,10 +19,12 @@ The [Pages Router](src/pages) renders HTML for the homepage and each case study 
 | [Project content](src/content.ts) | Typed project records supply route slugs, metadata, links and article sections. |
 | [Scene](src/components/Scene.tsx) | Three.js, React Three Fiber and Rapier simulate floating rigid bodies and pointer forces. |
 | [Materials](src/components/studio.ts) | GLSL shaders model studio reflections, glass, brushed metal and graphite against animated noise. |
+| [Atmosphere](src/components/introSky.ts) | The intro, live text, ring scene and contact section sample one viewport-relative wave field on the document clock. |
 | [Windows](src/components/panes.ts) | An SVG luminance mask and the Web Animations API reveal portions of the same moving scene. |
 | [Fluid](src/components/Fluid.tsx) | A WebGL 2 solver feeds two transparent compositing layers. |
 | [Motion](src/components/Motion.tsx) | GSAP, ScrollTrigger and Lenis coordinate scrolling, text reveals and route transitions. |
 | [Responsive layout](src/styles/global.css) | Fluid typography, a locally hosted variable Inter font and responsive grids adapt to screen width. |
+| [Visitor clock](src/components/visitor.ts) | After the intro, the browser contacts [GeoJS](https://www.geojs.io/docs/v1/endpoints/geo/) once per document. GeoJS sees the public IP. The site keeps only the approximate city, country and time zone in memory. If the lookup fails, the clock uses the device time zone. |
 
 ### Rendering and physics
 

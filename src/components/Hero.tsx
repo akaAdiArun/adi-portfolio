@@ -3,6 +3,7 @@ import Image from 'next/image'
 import dynamic from 'next/dynamic'
 import { profile, asset } from '@/content'
 import { reportScene } from './sceneReadiness'
+import { visitorPlace, type Place } from './visitor'
 import { Arrow } from './Structure'
 import { animatePanes, compactWindows, wideWindows } from './panes'
 
@@ -29,16 +30,28 @@ class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
 }
 
 function LocalTime() {
-  const [clock, setClock] = useState({ time: '', zone: '' })
+  const [{ place, time, zone }, setClock] = useState<{ place?: Place; time: string; zone: string }>({
+    time: '',
+    zone: '',
+  })
   useEffect(() => {
+    let active = true
+    let location: Place | undefined
     let timer: number
+    const locate = async () => {
+      const result = await visitorPlace()
+      if (active && result) {
+        location = result
+        tick()
+      }
+    }
     function tick() {
       window.clearTimeout(timer)
       const now = new Date()
-      // Leaving timeZone unset uses the browser's current zone, including DST.
       const parts = new Intl.DateTimeFormat('en-US', {
         hour: '2-digit',
         minute: '2-digit',
+        timeZone: location?.timeZone,
         timeZoneName: 'short',
       }).formatToParts(now)
       const zone = parts.find((part) => part.type === 'timeZoneName')?.value
@@ -47,18 +60,30 @@ function LocalTime() {
         .map((part) => part.value)
         .join('')
         .trim()
-      setClock({ time, zone: zone || 'Local time' })
+      setClock({ place: location, time, zone: zone || 'Local time' })
       timer = window.setTimeout(tick, 60000 - (now.getTime() % 60000))
     }
     tick()
+    if (document.documentElement.classList.contains('initializing')) {
+      window.addEventListener('intro-end', locate, { once: true })
+    } else void locate()
     document.addEventListener('visibilitychange', tick)
     return () => {
+      active = false
+      window.removeEventListener('intro-end', locate)
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', tick)
     }
   }, [])
   return (
-    <div className="local">
+    <div
+      className="local"
+      title={
+        place
+          ? `Approximate IP location · ${place.city}, ${place.country} · ${place.timeZone} (${zone})`
+          : 'Device time'
+      }
+    >
       <svg
         width="19"
         height="19"
@@ -72,8 +97,18 @@ function LocalTime() {
         <ellipse cx="12" cy="12" rx="4.6" ry="10" />
         <path d="M2 12h20M4 6.5Q12 10 20 6.5M4 17.5Q12 14 20 17.5" />
       </svg>
-      {clock.zone} <b />
-      {clock.time}
+      <span>
+        {place ? (
+          <>
+            {place.city}, <span className="country">{place.country}</span>
+            <span className="countryCode">{place.code}</span>
+          </>
+        ) : (
+          zone
+        )}
+      </span>{' '}
+      <b />
+      {time}
     </div>
   )
 }

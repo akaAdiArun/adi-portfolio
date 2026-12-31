@@ -2,7 +2,8 @@ import { crimsonMix, installPalette } from './palette'
 import { useEffect, useRef } from 'react'
 
 // All positions are in grid cells and velocities in cells per 60 Hz tick.
-// RG holds velocity, B holds dye. Curl, divergence and pressure use scalar targets.
+// RG holds velocity, B holds dye, A holds dye-weighted age in ticks.
+// Curl, divergence and pressure use scalar targets.
 const vertex = `#version 300 es
 out vec2 uv;
 void main(){
@@ -42,10 +43,10 @@ float density(vec2 st) {
 
 void main(){
   vec2 x=vec2(px.x,0.), y=vec2(0.,px.y);
-  vec3 f=texture(field,uv).rgb;
+  vec4 f=texture(field,uv);
   if(pass==0){
     // Backtrace the flow and deposit momentum all along the sampled stroke.
-    vec3 adv=texture(field,uv-f.xy*px*dt).rgb;
+    vec4 adv=texture(field,uv-f.xy*px*dt);
     vec2 dir=b-a;
     vec2 d=uv/px-a;
     d-=dir*clamp(dot(dir,d)/max(.001,dot(dir,dir)),0.,1.);
@@ -58,8 +59,13 @@ void main(){
     vec2 axis=dir/max(.01,length(dir));
     vec2 impulse=(axis+.16*vec2(-axis.y,axis.x)*sin(dot(uv/px,axis)*.3))*speed;
     adv.xy=adv.xy*exp(-.079*dt)+impulse*exp(-.43*falloff)*.35;
-    adv.z=min(.83,adv.z*exp(-.079*dt)+amount*mix(.50,.78,fast));
-    value=vec4(adv,1.);
+    // Backtrace the age with the dye. Fresh ink has zero age, so overlapping
+    // strokes stay bright while the older wake evaporates a little faster.
+    float age=adv.w/max(adv.z,.0001);
+    float retained=adv.z*exp(-(.079+.025*smoothstep(1.5,7.,age))*dt);
+    float total=retained+amount*mix(.50,.78,fast);
+    float dye=min(.83,total);
+    value=vec4(adv.xy,dye,(age+dt)*retained*dye/max(total,.0001));
   }else if(pass==1 || pass==3){
     vec2 dx=texture(field,uv+x).xy-texture(field,uv-x).xy;
     vec2 dy=texture(field,uv+y).xy-texture(field,uv-y).xy;
@@ -83,14 +89,14 @@ void main(){
     if(pass==2){
       vec2 g=vec2(abs(u)-abs(d),abs(l)-abs(r));
       float w=texture(scalar,uv).x;
-      value=vec4(f.xy+.33*dt*w*g/(length(g)+.0001),f.z,1.);
+      value=vec4(f.xy+.33*dt*w*g/(length(g)+.0001),f.zw);
     }else if(pass==4){
       value=vec4(.25*(l+r+u+d-f.x),0,0,1);
     }else{
       vec2 vel=f.xy-.5*vec2(r-l,u-d);
       if(uv.x<px.x || uv.x>1.-px.x)vel.x=0.;
       if(uv.y<px.y || uv.y>1.-px.y)vel.y=0.;
-      value=vec4(clamp(vel,-9.,9.),f.z,1.);
+      value=vec4(clamp(vel,-9.,9.),f.zw);
     }
   }
 }`

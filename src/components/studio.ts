@@ -124,6 +124,23 @@ void main(){
 }
 `
 
+// All passes see the same document frame, including after an offscreen pause
+// or a route change. Only the slow sky is sampled at 30 Hz, never the physics.
+export function waveTime() {
+  const ms = Number(document.timeline.currentTime ?? performance.now())
+  return Math.floor(ms * 0.03) / 30
+}
+
+// Map the transformed surface to the fixed viewport behind the page. CSS
+// measures from the top left, while the shaders use a bottom-left origin.
+export function waveRegion(rect: DOMRectReadOnly, region: Float32Array) {
+  region[0] = rect.left / innerWidth
+  region[1] = 1 - rect.bottom / innerHeight
+  region[2] = rect.width / innerWidth
+  region[3] = rect.height / innerHeight
+  return region
+}
+
 export const skyVertex = `
 varying vec2 st;
 void main() {
@@ -132,6 +149,8 @@ void main() {
 }
 `
 export const skyField = `
+uniform vec4 waveRect;
+uniform float waveTime;
 float random(vec2 a){
   vec3 b=fract(vec3(a.xyx)*.1031);
   b+=dot(b,b.yzx+33.33);
@@ -142,11 +161,12 @@ float noise(vec2 p){
   f=f*f*(3.-2.*f);
   return mix(mix(random(i),random(i+vec2(1,0)),f.x),mix(random(i+vec2(0,1)),random(i+1.),f.x),f.y);
 }
-vec3 atmosphere(vec2 st, float elapsed){
+vec3 atmosphere(vec2 uv){
+  vec2 st=waveRect.xy+uv*waveRect.zw;
   // Two drifting noise fields bend broad, grazing bands of light.
   // The same field is seen through the glass and around the intro aperture.
-  float t=elapsed*.39;
-  vec2 p=st*vec2(2.45,1.);
+  float t=waveTime*.39;
+  vec2 p=st*vec2(2.45,.81)+vec2(0.,.045);
   float swell=noise(p*1.22+vec2(-t*.68,t*.32));
   float detail=noise(p*2.26+vec2(t*.4,-t*.5));
   float bend=p.y+.26*sin(2.55*p.x+t+.87*swell)
@@ -158,14 +178,13 @@ vec3 atmosphere(vec2 st, float elapsed){
   float echo=exp(-22.*fold*fold)*(.07+.32*detail);
   float light=wash+seam+echo+.09*detail;
   vec3 c=mix(vec3(.022,.024,.03),vec3(.293,.30,.322),light);
-  c+=.041*(random(gl_FragCoord.xy)-.5);
+  c+=.041*(random(floor(st*vec2(1280.,800.)))-.5);
   return c;
 }
 `
 
 export const skyFragment = `
-uniform float elapsed;
 varying vec2 st;
 ${skyField}
-void main(){ gl_FragColor=vec4(atmosphere(st,elapsed),1.); }
+void main(){ gl_FragColor=vec4(atmosphere(st),1.); }
 `

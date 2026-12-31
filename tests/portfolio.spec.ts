@@ -6,7 +6,9 @@ import { readdir, readFile } from 'node:fs/promises'
 import { projects } from '../src/content'
 
 const errors: string[] = []
-function monitor(page: Page) {
+const geoURL = 'https://get.geojs.io/v1/ip/geo.json'
+async function monitor(page: Page) {
+  await page.route(geoURL, (route) => route.fulfill({ json: {} }))
   page.on('pageerror', (err) => errors.push(err.message))
   page.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(msg.text())
@@ -22,7 +24,7 @@ function monitor(page: Page) {
 }
 test.beforeEach(async ({ page }) => {
   errors.length = 0
-  monitor(page)
+  await monitor(page)
 })
 test.afterEach(() => {
   expect(errors).toEqual([])
@@ -124,7 +126,7 @@ test('touch layout, reduced motion and public Particles link', async ({ browser,
     reducedMotion: 'reduce',
     baseURL,
   })
-  monitor(page)
+  await monitor(page)
   await page.goto('./')
   await fits(page)
   await expect(page.locator('.intro')).toBeHidden()
@@ -440,6 +442,9 @@ test.describe('visitor clock', () => {
   test.use({ timezoneId: 'Asia/Kathmandu', reducedMotion: 'reduce', viewport: { width: 320, height: 720 } })
 
   test('shows a fractional offset, ticks on the minute and keeps Victoria in the bio', async ({ page }) => {
+    await page.route(geoURL, (route) =>
+      route.fulfill({ json: { city: 'Brussels', country: 'Belgium', timezone: 'Invalid/Zone' } }),
+    )
     await page.clock.install({ time: new Date('2026-01-15T16:14:20Z') })
     await page.goto('./')
     const clock = page.locator('.local')
@@ -451,6 +456,78 @@ test.describe('visitor clock', () => {
   })
 })
 
+test.describe('IP visitor clock with a Pacific device', () => {
+  test.use({ timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce' })
+  for (const [city, country, country_code, timezone, before, after] of [
+    ['Brussels', 'Belgium', 'BE', 'Europe/Brussels', '01:59 AM', '03:00 AM'],
+    ['Mumbai', 'India', 'IN', 'Asia/Kolkata', '06:29 AM', '06:30 AM'],
+    ['Toronto', 'Canada', 'CA', 'America/Toronto', '08:59 PM', '09:00 PM'],
+  ]) {
+    test(city + ' follows its network zone across the European DST boundary', async ({ page }) => {
+      // At 01:00 UTC on March 29, only the Belgian clock skips an hour.
+      await page.clock.install({ time: new Date('2026-03-29T00:59:20Z') })
+      await page.route(geoURL, async (route) => {
+        expect(route.request().headers().referer).toBeUndefined()
+        await route.fulfill({ json: { city, country, country_code, timezone } })
+      })
+      await page.goto('./')
+      const clock = page.locator('.local')
+      await expect(clock).toHaveAttribute('title', new RegExp(timezone))
+      await expect(clock.locator('.country')).toHaveText(country)
+      await expect(clock).toContainText(city + ', ')
+      await expect(clock).toContainText(before)
+      await page.clock.fastForward(40000)
+      await expect(clock).toContainText(after)
+      await page.setViewportSize({ width: 320, height: 720 })
+      await expect(clock.locator('.countryCode')).toBeVisible()
+      await fits(page)
+    })
+  }
+})
+
+test('the ring sky uses the document wave clock and viewport coordinates after resize', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.locator('.intro')).toBeHidden()
+  const canvas = page.locator('.field canvas').first()
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.mouse.wheel(0, 45)
+    await expect(canvas).toBeInViewport()
+    // Inspect the uniforms used for an actual draw. The JSX props can differ
+    // from the material's live uniforms after React Three Fiber mounts it.
+    const delta = await canvas.evaluate((element: HTMLCanvasElement) => {
+      const gl = element.getContext('webgl2')!
+      const draw = gl.drawElements.bind(gl)
+      return new Promise<number>((resolve) => {
+        gl.drawElements = (...args) => {
+          draw(...args)
+          const program = gl.getParameter(gl.CURRENT_PROGRAM)
+          const time = gl.getUniformLocation(program, 'waveTime')
+          if (!time) return
+          gl.drawElements = draw
+          const box = element.getBoundingClientRect()
+          const rect = gl.getUniform(program, gl.getUniformLocation(program, 'waveRect')!)
+          const expected = [
+            box.left / innerWidth,
+            1 - box.bottom / innerHeight,
+            box.width / innerWidth,
+            box.height / innerHeight,
+          ]
+          resolve(
+            Math.max(
+              Math.abs(
+                gl.getUniform(program, time) - Math.floor(Number(document.timeline.currentTime) * 0.03) / 30,
+              ),
+              ...expected.map((value, i) => Math.abs(value - rect[i])),
+            ),
+          )
+        }
+      })
+    })
+    expect(delta).toBeLessThan(0.001)
+  }
+})
+
 test('wave texture moves inside stationary type and pauses away from contact', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('./')
@@ -460,7 +537,11 @@ test('wave texture moves inside stationary type and pauses away from contact', a
   await expect(title.locator('.waveInk')).toHaveCount(2)
   await page.waitForTimeout(1100)
   const bounds = await title.boundingBox()
-  const shot = async () => sharp(await title.screenshot()).removeAlpha().raw().toBuffer()
+  const shot = async () =>
+    sharp(await title.screenshot())
+      .removeAlpha()
+      .raw()
+      .toBuffer()
   const a = await shot()
   await page.waitForTimeout(1250)
   const b = await shot()

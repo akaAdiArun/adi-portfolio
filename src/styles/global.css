@@ -323,7 +323,6 @@ footer > .waveSky {
   height: 100%;
   z-index: -1;
   pointer-events: none;
-  opacity: 0.86;
 }
 footer h2 {
   font-size: clamp(70px, 11vw, 203px);
@@ -792,7 +791,21 @@ h2 span,
   min-height: 44px;
 }
 .local {
+  min-width: 0;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+.local > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.local svg,
+.local b,
+.explore {
+  flex-shrink: 0;
+}
+.local .countryCode {
+  display: none;
 }
 .local b {
   width: 1px;
@@ -870,6 +883,12 @@ h2 span,
   }
   .local {
     gap: 5px;
+  }
+  .local .country {
+    display: none;
+  }
+  .local .countryCode {
+    display: inline;
   }
   .local svg {
     width: 16px;
@@ -1004,9 +1023,6 @@ h2 span,
   isolation: isolate;
   background-color: var(--paper);
   color: #08090b;
-}
-.copy p:has(> .waveInk) {
-  color: #242528;
 }
 .waveInk {
   position: absolute;
