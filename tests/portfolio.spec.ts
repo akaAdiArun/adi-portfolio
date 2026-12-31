@@ -662,19 +662,40 @@ test('peripheral pane folds, occupancy, pause, offscreen and reduced motion', as
   // opening areas below using the scale of each SVG rectangle.
   expect(first.coverage).toBeGreaterThan(0.15)
   expect(first.coverage).toBeLessThan(0.21)
-  // A slide transfers the same visible opening to the destination rectangle
-  // and collapses the source. Compare occupied transforms, not element IDs.
-  const openings = async () =>
-    new Set(
-      await panes.evaluateAll((els) =>
-        els.map((el) => getComputedStyle(el).transform).filter((v) => new DOMMatrix(v).d > 0),
-      ),
-    )
-  const initial = await state()
-  expect(initial).toHaveLength(12)
-  const center = (values: string[]) => [values[2], values[3], values[8], values[9]]
-  const middle = center(initial)
-  let previous = await openings()
+  await expect(panes).toHaveCount(12)
+  // A slide hands its opening to a new rect when it lands. Sampling element
+  // IDs across slow Playwright round trips can also span multiple moves.
+  // Inspect the actual animation intervals on each browser paint instead.
+  const { peak, centerMoved, areaError } = await panes.evaluateAll(async (els) => {
+    const center = [2, 3, 8, 9]
+    const transforms = () => els.map((el) => getComputedStyle(el).transform)
+    const initial = transforms()
+    const start = performance.now()
+    let peak = 0,
+      centerMoved = false,
+      areaError = 0
+    do {
+      await new Promise(requestAnimationFrame)
+      const current = transforms()
+      centerMoved ||= center.some((index) => current[index] !== initial[index])
+      const area = current.reduce((sum, transform) => {
+        const matrix = new DOMMatrix(transform)
+        return sum + matrix.a * matrix.d
+      }, 0)
+      areaError = Math.max(areaError, Math.abs(area - 10))
+      const moving = els.filter((el) =>
+        el.getAnimations().some((animation) => {
+          const progress = animation.effect?.getComputedTiming().progress
+          return animation.playState === 'running' && progress != null && progress > 0 && progress < 1
+        }),
+      )
+      peak = Math.max(peak, moving.length)
+    } while (performance.now() - start < 7000)
+    return { peak, centerMoved, areaError }
+  })
+  console.log('Peak simultaneous panes', peak, 'maximum area error', areaError)
+  expect(centerMoved).toBe(false)
+  expect(areaError).toBeLessThan(0.0001)
   const visible = () =>
     panes.evaluateAll(
       (els) =>
@@ -683,20 +704,6 @@ test('peripheral pane folds, occupancy, pause, offscreen and reduced motion', as
           return area + m.a * m.d * Number(el.getAttribute('height'))
         }, 0) / els.reduce((area, el) => area + Number(el.getAttribute('height')), 0),
     )
-  let peak = 0
-  for (let i = 0; i < 14; i++) {
-    await page.waitForTimeout(500)
-    const current = await state()
-    expect(center(current)).toEqual(middle)
-    expect(await visible()).toBeCloseTo(10 / 12, 4)
-    const next = await openings()
-    peak = Math.max(
-      peak,
-      [...previous].filter((v) => !next.has(v)).length,
-      [...next].filter((v) => !previous.has(v)).length,
-    )
-    previous = next
-  }
   expect(peak).toBeGreaterThan(0)
   expect(peak).toBeLessThanOrEqual(2)
   const second = await capture('apertures-rearranged')
