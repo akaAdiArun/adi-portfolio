@@ -1,3 +1,4 @@
+import { installRenderClock, freezeFrames, paletteFrame, stroke, settleInk } from './render-clock'
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import sharp from 'sharp'
@@ -380,9 +381,7 @@ test('project type inverts through a fine neutral core with a colored fringe and
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.addInitScript(() => {
-    window.addEventListener('intro-end', () => Object.assign(window, { revealed: performance.now() }))
-  })
+  await installRenderClock(page)
   await page.goto('./projects/particles/')
   await expect(page.locator('.intro')).toBeHidden()
   await expect(page.locator('.field')).toHaveCount(0)
@@ -393,14 +392,14 @@ test('project type inverts through a fine neutral core with a colored fringe and
   const title = await page.locator('article h1').boundingBox()
   const y = Math.round(title!.y + title!.height * 0.57)
   const raw = (png: Buffer) => sharp(png).removeAlpha().raw().toBuffer()
+  await freezeFrames(page)
   for (const [time, red] of [
     [600, false],
     [9650, true],
   ] as const) {
-    await page.waitForFunction((t) => performance.now() - Reflect.get(window, 'revealed') > t, time)
+    await paletteFrame(page, time)
     const before = await page.screenshot()
-    await page.mouse.move(30, y)
-    await page.mouse.move(690, y, { steps: 19 })
+    await stroke(page, [30, y], [690, y], 10)
     const shot = await page.screenshot({
       path: test.info().outputPath(red ? 'crimson-xray.png' : 'cobalt-xray.png'),
     })
@@ -432,6 +431,7 @@ test('project type inverts through a fine neutral core with a colored fringe and
     expect(brown).toBe(0)
     expect(width / 140).toBeGreaterThan(9)
     expect(width / 140).toBeLessThan(39)
+    await settleInk(page)
     await expect.poll(async () => before.equals(await page.screenshot()), { timeout: 3900 }).toBe(true)
   }
 })
@@ -661,9 +661,7 @@ test('shared palette cycles on the live scene and fluid without replacing either
   page,
 }) => {
   await page.setViewportSize({ width: 1100, height: 740 })
-  await page.addInitScript(() => {
-    window.addEventListener('intro-end', () => Object.assign(window, { revealed: performance.now() }))
-  })
+  await installRenderClock(page)
   await page.goto('./')
   await page.waitForSelector('[data-ready=true]')
   await page.waitForSelector('.intro', { state: 'hidden' })
@@ -683,12 +681,13 @@ test('shared palette cycles on the live scene and fluid without replacing either
       ]
     })
   const stage = await page.locator('.stage').boundingBox()
+  await freezeFrames(page)
   for (const [time, name] of [
     [1600, 'blue'],
     [9900, 'red'],
     [15800, 'return'],
   ] as const) {
-    await page.waitForFunction((t) => performance.now() - Reflect.get(window, 'revealed') > t, time)
+    await paletteFrame(page, time)
     const accents = await colors()
     expect(new Set(accents).size).toBe(1)
     expect(
@@ -698,9 +697,8 @@ test('shared palette cycles on the live scene and fluid without replacing either
     ).toBe(name === 'red' ? '100%' : '0%')
     expect(await page.locator('.logo svg').evaluate((el) => el.outerHTML)).toBe(mark)
     await expect(page.locator('.logo')).toHaveCSS('color', logo)
-    await page.mouse.move(200, 98)
-    await page.mouse.move(620, 170, { steps: 8 })
-    await page.mouse.move(810, stage!.y + 100, { steps: 5 })
+    await stroke(page, [200, 98], [620, 170], 8)
+    await stroke(page, [620, 170], [810, stage!.y + 100], 5)
     const png = await page.screenshot({ path: test.info().outputPath(name + '.png') })
     const pixels = await sharp(png).removeAlpha().raw().toBuffer()
     let ink = 0,
