@@ -131,9 +131,7 @@ void main() {
   gl_Position=vec4(position.xy, .9999,1.);
 }
 `
-export const skyFragment = `
-uniform float elapsed;
-varying vec2 st;
+export const skyField = `
 float random(vec2 a){
   vec3 b=fract(vec3(a.xyx)*.1031);
   b+=dot(b,b.yzx+33.33);
@@ -144,13 +142,30 @@ float noise(vec2 p){
   f=f*f*(3.-2.*f);
   return mix(mix(random(i),random(i+vec2(1,0)),f.x),mix(random(i+vec2(0,1)),random(i+1.),f.x),f.y);
 }
-void main(){
-  vec2 p=st*vec2(3.,1.);
-  float t=elapsed*.075;
-  float fog=noise(p+vec2(t,.15*sin(t)))+.3*noise(2.3*p-t);
-  float bar=exp(-7.*pow(abs(p.y-.49+.22*sin(p.x*2.+t)+.17*fog),2.));
-  vec3 c=mix(vec3(.027,.029,.046),vec3(.26,.27,.31),bar*.68*fog+.21*fog);
-  c+=.057*(random(gl_FragCoord.xy)-.5);
-  gl_FragColor=vec4(c,1.);
+vec3 atmosphere(vec2 st, float elapsed){
+  // Two drifting noise fields bend broad, grazing bands of light.
+  // The same field is seen through the glass and around the intro aperture.
+  float t=elapsed*.39;
+  vec2 p=st*vec2(2.45,1.);
+  float swell=noise(p*1.22+vec2(-t*.68,t*.32));
+  float detail=noise(p*2.26+vec2(t*.4,-t*.5));
+  float bend=p.y+.26*sin(2.55*p.x+t+.87*swell)
+            +.12*sin(4.1*p.x-t*1.17)+.31*(swell-.5)+.12*(detail-.5);
+  float wave=bend-.55-.14*sin(t*.72+p.x);
+  float fold=bend-.11+.12*cos(p.x*2.1-t);
+  float wash=exp(-6.*wave*wave)*(.23+.32*swell);
+  float seam=exp(-46.*wave*wave)*(.17+.21*detail);
+  float echo=exp(-22.*fold*fold)*(.07+.32*detail);
+  float light=wash+seam+echo+.09*detail;
+  vec3 c=mix(vec3(.022,.024,.03),vec3(.293,.30,.322),light);
+  c+=.041*(random(gl_FragCoord.xy)-.5);
+  return c;
 }
+`
+
+export const skyFragment = `
+uniform float elapsed;
+varying vec2 st;
+${skyField}
+void main(){ gl_FragColor=vec4(atmosphere(st,elapsed),1.); }
 `

@@ -52,13 +52,13 @@ void main(){
     // Keep the impulse a little broader than the ink so that the pressure
     // field can bend a fine filament. Radii are specified in CSS pixels.
     float fast=smoothstep(0.,30.,speed/cellsPerPixel);
-    float radius=max(1.15,cellsPerPixel*mix(5.,8.6,fast));
+    float radius=max(.89,cellsPerPixel*mix(3.8,4.98,fast));
     float falloff=dot(d,d)/(radius*radius);
     float amount=exp(-falloff)*smoothstep(0.,.8,speed);
     vec2 axis=dir/max(.01,length(dir));
     vec2 impulse=(axis+.16*vec2(-axis.y,axis.x)*sin(dot(uv/px,axis)*.3))*speed;
-    adv.xy=adv.xy*exp(-.061*dt)+impulse*exp(-.56*falloff)*.44;
-    adv.z=min(1.,adv.z*exp(-.074*dt)+amount*mix(.56,.83,fast));
+    adv.xy=adv.xy*exp(-.073*dt)+impulse*exp(-.50*falloff)*.38;
+    adv.z=min(.9,adv.z*exp(-.083*dt)+amount*mix(.54,.80,fast));
     value=vec4(adv,1.);
   }else if(pass==1 || pass==3){
     vec2 dx=texture(field,uv+x).xy-texture(field,uv-x).xy;
@@ -67,13 +67,14 @@ void main(){
   }else if(pass==6){
     // Only neutral white reaches the difference compositor. With premultiplied
     // alpha this interpolates between the backdrop and its photographic negative.
-    float core=.93*smoothstep(.085,.58,density(uv));
+    // Retain strong inversion along the thin center without darkening the wake.
+    float core=.93*smoothstep(.108,.445,density(uv));
     value=vec4(core);
   }else if(pass==7){
     // The same advected density yields a narrow chromatic fringe on the
     // shoulders of the plume. It composites normally over either polarity.
     float ink=density(uv);
-    float rim=.46*smoothstep(.028,.23,ink)*(1.-smoothstep(.24,.57,ink));
+    float rim=.45*smoothstep(.042,.192,ink)*(1.-smoothstep(.20,.445,ink));
     vec3 dye=mix(vec3(.04,.235,1.),vec3(.97,.035,.2),crimson);
     value=vec4(dye*rim,rim);
   }else{
@@ -222,7 +223,7 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
     const old = flow
     flow = advected
     advected = old
-    frame = now - moved < 1650 ? requestAnimationFrame(step) : 0
+    frame = now - moved < 1220 ? requestAnimationFrame(step) : 0
     if (!frame) reset()
   }
   function reset() {

@@ -3,6 +3,7 @@ import { observeScene } from './sceneReadiness'
 import { profile } from '@/content'
 import { gsap } from 'gsap'
 import { Monogram } from './Structure'
+import { introSky } from './introSky'
 
 // The weights describe initialization work, not estimated transfer bytes.
 const weights = { mounted: 12, font: 15, poster: 20, modules: 23, physics: 15, frame: 15, page: 0 }
@@ -38,6 +39,40 @@ export function Intro() {
       el.dataset.phase = name
     }
     const select = gsap.utils.selector(el)
+    const sky = el.querySelector<HTMLElement>('.introSky')!
+    const gate = el.querySelector<HTMLElement>('.introGate')!
+    // Cut the same rounded opening out of the surround. This leaves the
+    // actual page visible when the greeting slides up inside the opening.
+    const aperture = { amount: 0 }
+    let w = el.clientWidth
+    let h = el.clientHeight
+    const frame = () => {
+      const inset = aperture.amount * 0.15
+      const r = aperture.amount * 22
+      const x = w * inset,
+        y = h * inset
+      const right = w - x,
+        bottom = h - y
+      gate.style.inset = inset * 100 + '%'
+      gate.style.borderRadius = r + 'px'
+      const arc = `A${r} ${r} 0 0 1`
+      const hole = [
+        `M${x + r} ${y} H${right - r} ${arc} ${right} ${y + r}`,
+        `V${bottom - r} ${arc} ${right - r} ${bottom}`,
+        `H${x + r} ${arc} ${x} ${bottom - r}`,
+        `V${y + r} ${arc} ${x + r} ${y} Z`,
+      ].join(' ')
+      sky.style.clipPath = `path(evenodd, "M0 0H${w}V${h}H0Z ${hole}")`
+    }
+    window.addEventListener(
+      'resize',
+      () => {
+        w = el.clientWidth
+        h = el.clientHeight
+        frame()
+      },
+      { signal },
+    )
     const name = gsap
       .timeline()
       .from(select('.signature b'), { yPercent: 115, duration: 0.72, stagger: 0.09, ease: 'power4.out' })
@@ -59,10 +94,17 @@ export function Intro() {
         { y: 0, yPercent: 0, ease: 'power4.out', duration: 0.66, stagger: 0.08 },
         '-=.16',
       )
-      .call(() => phase('frame'), [], '+=.26')
-      .to(select('.introGate'), {
-        inset: '15% 15% 15% 15%',
-        borderRadius: 22,
+      .call(
+        () => {
+          phase('frame')
+          introSky(sky, signal)
+        },
+        [],
+        '+=.26',
+      )
+      .to(aperture, {
+        amount: 1,
+        onUpdate: frame,
         duration: 0.68,
         ease: 'power3.inOut',
       })
@@ -77,11 +119,7 @@ export function Intro() {
         '+=.08',
       )
       .to(select('.introFrame'), { yPercent: -101, duration: 0.7, ease: 'power3.inOut' })
-      .to(
-        select('.introGate'),
-        { inset: '0% 0% 0% 0%', borderRadius: 0, duration: 0.82, ease: 'power3.inOut' },
-        '-=.52',
-      )
+      .to(aperture, { amount: 0, onUpdate: frame, duration: 0.82, ease: 'power3.inOut' }, '-=.52')
 
     function clear() {
       done = true
@@ -207,6 +245,7 @@ export function Intro() {
   const [first, last] = profile.name.split(' ')
   return (
     <div data-lenis-prevent className="intro" ref={root} data-phase="name">
+      <div className="introSky" aria-hidden="true" />
       <div className="introGate">
         <div className="introFrame">
           <div className="introMark">
