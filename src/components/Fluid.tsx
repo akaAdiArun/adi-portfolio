@@ -1,0 +1,301 @@
+import { crimsonMix, installPalette } from './palette'
+import { useEffect, useRef } from 'react'
+
+// All positions are in grid cells and velocities in cells per 60 Hz tick.
+// RG holds velocity, B holds dye. Curl, divergence and pressure use scalar targets.
+const vertex = `#version 300 es
+out vec2 uv;
+void main(){
+  vec2 v = vec2((gl_VertexID<<1)&2, gl_VertexID&2);
+  uv=v;
+  gl_Position=vec4(2.*v-1.,0.,1.);
+}`
+const fragment = `#version 300 es
+precision highp float;
+uniform sampler2D field;
+uniform sampler2D scalar;
+uniform int pass;
+uniform vec2 px;
+uniform float dt;
+uniform vec2 a,b;
+uniform float speed;
+uniform float cellsPerPixel;
+uniform float crimson;
+in vec2 uv;
+out vec4 value;
+
+// Reconstruct density in grid space *before* applying the nonlinear transfer
+// curves. Pair adjacent cubic B-spline weights into four bilinear reads.
+float density(vec2 st) {
+  vec2 grid=st/px-.5;
+  vec2 t=fract(grid), s=1.-t;
+  vec2 w0=s*s*s/6., w3=t*t*t/6.;
+  vec2 w1=(4.-6.*t*t+3.*t*t*t)/6.;
+  vec2 left=w0+w1, right=1.-left;
+  vec2 base=floor(grid)+.5;
+  vec2 a=(base-1.+w1/left)*px;
+  vec2 b=(base+1.+w3/right)*px;
+  float lo=mix(texture(field,a).z,texture(field,vec2(b.x,a.y)).z,right.x);
+  float hi=mix(texture(field,vec2(a.x,b.y)).z,texture(field,b).z,right.x);
+  return mix(lo,hi,right.y);
+}
+
+void main(){
+  vec2 x=vec2(px.x,0.), y=vec2(0.,px.y);
+  vec3 f=texture(field,uv).rgb;
+  if(pass==0){
+    // Backtrace the flow and deposit momentum all along the sampled stroke.
+    vec3 adv=texture(field,uv-f.xy*px*dt).rgb;
+    vec2 dir=b-a;
+    vec2 d=uv/px-a;
+    d-=dir*clamp(dot(dir,d)/max(.001,dot(dir,dir)),0.,1.);
+    // Keep the impulse a little broader than the ink so that the pressure
+    // field can bend a fine filament. Radii are specified in CSS pixels.
+    float fast=smoothstep(0.,30.,speed/cellsPerPixel);
+    float radius=max(1.15,cellsPerPixel*mix(5.,8.6,fast));
+    float falloff=dot(d,d)/(radius*radius);
+    float amount=exp(-falloff)*smoothstep(0.,.8,speed);
+    vec2 axis=dir/max(.01,length(dir));
+    vec2 impulse=(axis+.16*vec2(-axis.y,axis.x)*sin(dot(uv/px,axis)*.3))*speed;
+    adv.xy=adv.xy*exp(-.061*dt)+impulse*exp(-.56*falloff)*.44;
+    adv.z=min(1.,adv.z*exp(-.074*dt)+amount*mix(.56,.83,fast));
+    value=vec4(adv,1.);
+  }else if(pass==1 || pass==3){
+    vec2 dx=texture(field,uv+x).xy-texture(field,uv-x).xy;
+    vec2 dy=texture(field,uv+y).xy-texture(field,uv-y).xy;
+    value=vec4(.5*(pass==1?dx.y-dy.x:dx.x+dy.y),0,0,1);
+  }else if(pass==6){
+    // Only neutral white reaches the difference compositor. With premultiplied
+    // alpha this interpolates between the backdrop and its photographic negative.
+    float core=.93*smoothstep(.085,.58,density(uv));
+    value=vec4(core);
+  }else if(pass==7){
+    // The same advected density yields a narrow chromatic fringe on the
+    // shoulders of the plume. It composites normally over either polarity.
+    float ink=density(uv);
+    float rim=.46*smoothstep(.028,.23,ink)*(1.-smoothstep(.24,.57,ink));
+    vec3 dye=mix(vec3(.04,.235,1.),vec3(.97,.035,.2),crimson);
+    value=vec4(dye*rim,rim);
+  }else{
+    float l=texture(scalar,uv-x).x,r=texture(scalar,uv+x).x;
+    float u=texture(scalar,uv+y).x,d=texture(scalar,uv-y).x;
+    if(pass==2){
+      vec2 g=vec2(abs(u)-abs(d),abs(l)-abs(r));
+      float w=texture(scalar,uv).x;
+      value=vec4(f.xy+.33*dt*w*g/(length(g)+.0001),f.z,1.);
+    }else if(pass==4){
+      value=vec4(.25*(l+r+u+d-f.x),0,0,1);
+    }else{
+      vec2 vel=f.xy-.5*vec2(r-l,u-d);
+      if(uv.x<px.x || uv.x>1.-px.x)vel.x=0.;
+      if(uv.y<px.y || uv.y>1.-px.y)vel.y=0.;
+      value=vec4(clamp(vel,-9.,9.),f.z,1.);
+    }
+  }
+}`
+
+function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
+  const color = fringe.getContext('2d', { alpha: true })
+  if (!color) return
+  const context = canvas.getContext('webgl2', {
+    alpha: true,
+    premultipliedAlpha: true,
+    antialias: false,
+    depth: false,
+    powerPreference: 'low-power',
+  })
+  if (!context?.getExtension('EXT_color_buffer_float')) return
+  const gl = context
+  gl.clearColor(0, 0, 0, 0)
+  const program = gl.createProgram()!
+  function attach(type: number, source: string) {
+    const shader = gl.createShader(type)!
+    gl.shaderSource(shader, source)
+    gl.compileShader(shader)
+    gl.attachShader(program, shader)
+    gl.deleteShader(shader)
+  }
+  attach(gl.VERTEX_SHADER, vertex)
+  attach(gl.FRAGMENT_SHADER, fragment)
+  gl.linkProgram(program)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    gl.deleteProgram(program)
+    return
+  }
+  gl.useProgram(program)
+  const loc = (name: string) => gl.getUniformLocation(program, name)
+  const uniforms = {
+    cellsPerPixel: loc('cellsPerPixel'),
+    crimson: loc('crimson'),
+    pass: loc('pass'),
+    a: loc('a'),
+    b: loc('b'),
+    dt: loc('dt'),
+    speed: loc('speed'),
+  }
+  gl.uniform1i(loc('field'), 0)
+  gl.uniform1i(loc('scalar'), 1)
+  function buffer() {
+    const image = gl.createTexture()!
+    const fb = gl.createFramebuffer()!
+    gl.bindTexture(gl.TEXTURE_2D, image)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, image, 0)
+    return { image, fb }
+  }
+  const all = Array.from({ length: 6 }, buffer)
+  let [flow, advected] = all
+  const [, , swirl, divergence, p, q] = all
+  let columns = 0,
+    rows = 0
+  function resize() {
+    if (columns) reset()
+    const gridScale = Math.min(0.28, 512 / innerWidth, 330 / innerHeight)
+    columns = Math.max(2, Math.round(innerWidth * gridScale))
+    rows = Math.max(2, Math.round(innerHeight * gridScale))
+    // Bound the two display surfaces on large monitors and high-DPI panels.
+    // Projection, advection and splats still use the inexpensive original grid.
+    const displayScale = Math.min(devicePixelRatio, 1.25, Math.sqrt(2_000_000 / (innerWidth * innerHeight)))
+    canvas.width = Math.max(2, Math.round(innerWidth * displayScale))
+    canvas.height = Math.max(2, Math.round(innerHeight * displayScale))
+    fringe.width = canvas.width
+    fringe.height = canvas.height
+    canvas.dataset.grid = columns + 'x' + rows
+    color!.globalCompositeOperation = 'copy'
+    gl.uniform1f(uniforms.cellsPerPixel, gridScale)
+    gl.uniform2f(loc('px'), 1 / columns, 1 / rows)
+    for (const { image } of all) {
+      gl.bindTexture(gl.TEXTURE_2D, image)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, columns, rows, 0, gl.RGBA, gl.HALF_FLOAT, null)
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.clear(gl.COLOR_BUFFER_BIT)
+  }
+  type Target = ReturnType<typeof buffer>
+  function draw(pass: number, output: Target | null, input: Target, scalar: Target = input) {
+    gl.uniform1i(uniforms.pass, pass)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, input.image)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, scalar.image)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, output?.fb ?? null)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+  }
+  let x = 0,
+    y = 0,
+    lastX = 0,
+    lastY = 0,
+    previous = 0,
+    moved = -Infinity,
+    frame = 0
+  const step = (now: number) => {
+    const dt = Math.min(2, Math.max(0.35, (now - previous) * 0.06))
+    previous = now
+    const speed = Math.min(7, Math.hypot(x - lastX, y - lastY) / dt)
+    gl.uniform1f(uniforms.crimson, crimsonMix())
+    gl.uniform1f(uniforms.dt, dt)
+    gl.uniform1f(uniforms.speed, speed)
+    gl.uniform2f(uniforms.a, lastX, lastY)
+    gl.uniform2f(uniforms.b, x, y)
+    lastX = x
+    lastY = y
+    gl.viewport(0, 0, columns, rows)
+    draw(0, advected, flow)
+    draw(1, swirl, advected)
+    draw(2, flow, advected, swirl)
+    draw(3, divergence, flow)
+    for (let j = 0; j < 5; j++) {
+      draw(4, q, divergence, p)
+      draw(4, p, divergence, q)
+    }
+    draw(5, advected, flow, p)
+    // Two small display passes, one solver. Copy the rim before presenting
+    // the neutral core, without a CPU pixel readback or second WebGL context.
+    gl.viewport(0, 0, canvas.width, canvas.height)
+    draw(7, null, advected)
+    color.drawImage(canvas, 0, 0)
+    draw(6, null, advected)
+    const old = flow
+    flow = advected
+    advected = old
+    frame = now - moved < 1650 ? requestAnimationFrame(step) : 0
+    if (!frame) reset()
+  }
+  function reset() {
+    cancelAnimationFrame(frame)
+    moved = -Infinity
+    color!.clearRect(0, 0, fringe.width, fringe.height)
+    frame = 0
+    for (const target of [...all, null]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target?.fb ?? null)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+    }
+  }
+  function move(e: PointerEvent) {
+    if (
+      e.pointerType === 'touch' ||
+      document.hidden ||
+      document.documentElement.classList.contains('initializing')
+    )
+      return
+    x = (e.clientX / innerWidth) * columns
+    y = (1 - e.clientY / innerHeight) * rows
+    const now = performance.now()
+    if (now - moved > 160) {
+      lastX = x
+      lastY = y
+    }
+    moved = now
+    if (!frame) frame = requestAnimationFrame(step)
+  }
+  resize()
+  fringe.dataset.simulation = 'rim'
+  canvas.dataset.simulation = 'ready'
+  window.addEventListener('pointermove', move, { passive: true })
+  window.addEventListener('resize', resize)
+  document.addEventListener('visibilitychange', reset)
+  return () => {
+    reset()
+    delete canvas.dataset.simulation
+    delete canvas.dataset.grid
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('resize', resize)
+    delete fringe.dataset.simulation
+    document.removeEventListener('visibilitychange', reset)
+    all.forEach(({ image, fb }) => {
+      gl.deleteTexture(image)
+      gl.deleteFramebuffer(fb)
+    })
+    gl.deleteProgram(program)
+  }
+}
+
+export function Fluid() {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const fringe = useRef<HTMLCanvasElement>(null)
+  useEffect(installPalette, [])
+  useEffect(() => {
+    const mode = matchMedia('(pointer:fine) and (prefers-reduced-motion:no-preference)')
+    let release: (() => void) | undefined
+    const sync = () => {
+      release?.()
+      release = mode.matches ? simulate(ref.current!, fringe.current!) : undefined
+    }
+    sync()
+    mode.addEventListener('change', sync)
+    return () => {
+      release?.()
+      mode.removeEventListener('change', sync)
+    }
+  }, [])
+  return (
+    <>
+      <canvas className="fluid" aria-hidden="true" ref={ref} />
+      <canvas className="fluid fringe" aria-hidden="true" ref={fringe} />
+    </>
+  )
+}

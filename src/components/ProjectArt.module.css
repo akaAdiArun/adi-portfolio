@@ -1,0 +1,151 @@
+.art {
+  margin: 0;
+  overflow: hidden;
+  position: relative;
+  aspect-ratio: 1.54;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  container-type: inline-size;
+}
+.art > *:first-child {
+  transition: transform 0.85s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+a:hover .art > *:first-child {
+  transform: scale(1.045);
+}
+.art img {
+  width: 85%;
+  height: auto;
+  position: absolute;
+  top: 10%;
+  border-radius: 1cqw;
+  box-shadow: 0 3cqw 6cqw #10162842;
+}
+.matchline {
+  background: linear-gradient(125deg, #cee1d7, #8ea699);
+}
+.rushboard {
+  background: linear-gradient(145deg, #ffd0a7, #df7240);
+}
+.particles {
+  background:
+    radial-gradient(ellipse at top right, #abadfa, transparent 60%), linear-gradient(150deg, #c7caff, #695fbb);
+}
+.art > div {
+  width: 100%;
+}
+.reader {
+  background: #f8f7ff;
+  color: #292842;
+  width: 71%;
+  margin: auto;
+  border-radius: 2cqw;
+  padding: 4.4cqw;
+  box-shadow: 0 3cqw 7cqw #302c7244;
+  font-size: 2cqw;
+  transform: translateY(-1cqw);
+}
+.reader > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.reader strong {
+  font-size: 3.2cqw;
+  letter-spacing: -0.06em;
+}
+.book {
+  margin: 4cqw 0 2cqw;
+  gap: 2.5cqw;
+}
+.book b {
+  margin-right: auto;
+  font-size: 2.65cqw;
+  font-weight: 550;
+}
+.book small {
+  font-weight: 410;
+  font-size: 1.9cqw;
+}
+.book i {
+  display: block;
+  width: 8cqw;
+  height: 11cqw;
+  border-radius: 0.6cqw;
+  box-shadow: 0.4cqw 0.3cqw 0 #cac9e7;
+  background: repeating-radial-gradient(ellipse at 130% 95%, #6d69dc 0 1cqw, #b9baff 1cqw 1.15cqw);
+}
+.book em {
+  font-size: 4.4cqw;
+  font-style: normal;
+  letter-spacing: -0.06em;
+}
+.track {
+  height: 0.75cqw;
+  border-radius: 1cqw;
+  background: linear-gradient(to right, #6d69dc 62%, #e4e4f5 62%);
+}
+.journals {
+  gap: 2cqw;
+  margin-top: 4cqw;
+}
+.journals span {
+  flex: 1;
+  padding: 2cqw;
+  text-align: center;
+  border-radius: 1cqw;
+  background: #e8e8fb;
+}
+.art figcaption {
+  color: white;
+  position: absolute;
+  bottom: 3%;
+  font-size: max(10px, 1.8cqw);
+  background: #39366d;
+  padding: 0.38em 0.8em;
+  border-radius: 2em;
+}
+.push-vs-pull {
+  background: radial-gradient(ellipse at 45% 0%, #313b5c, #10131e);
+}
+.network {
+  display: block;
+  width: 100%;
+}
+.detail {
+  aspect-ratio: 1.86;
+  max-height: none;
+}
+.detail:has(img) {
+  aspect-ratio: auto;
+  padding: 5% 0;
+}
+.detail img {
+  position: relative;
+  top: auto;
+  width: 83%;
+}
+.detail > div {
+  width: 80%;
+  display: grid;
+  place-items: center;
+}
+.detail .reader {
+  width: 82%;
+  transform: scale(0.82);
+}
+@media (max-width: 640px) {
+  .art {
+    border-radius: 10px;
+  }
+  .detail {
+    aspect-ratio: 1.4;
+  }
+  .detail img {
+    width: 94%;
+  }
+  .detail .reader {
+    transform: none;
+  }
+}

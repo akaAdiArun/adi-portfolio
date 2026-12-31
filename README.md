@@ -1,81 +1,106 @@
-# My Portfolio
+# Adi Portfolio
 
-Welcome to my portfolio! This project showcases my skills and projects as a Full-stack Developer. It is built using modern web development technologies for fast and efficient performance.
+**[Visit the live portfolio ↗](https://akaadiarun.github.io/adi-portfolio/)** · [Selected work](https://akaadiarun.github.io/adi-portfolio/#work) · [Local development](#local-development) · [Deployment](#deployment)
 
-## Live Demo
+A statically exported Next.js portfolio with a real-time physics scene, a GPU fluid cursor and four software case studies. The browser renders one continuous 3D world behind a changing grid of windows.
 
-Check out the live version of my portfolio: [Portfolio Link](https://akaadiarun.github.io/my-react-portfolio/)
+[![Portfolio homepage with floating glass, cobalt and graphite forms visible through modular windows](docs/images/portfolio.webp)](https://akaadiarun.github.io/adi-portfolio/)
 
-## Table of Contents
+| Selected work | Matchline case study |
+| --- | --- |
+| [![Matchline and Particles in the project grid](docs/images/work.webp)](https://akaadiarun.github.io/adi-portfolio/#work) | [![Matchline case study with invoice review interface](docs/images/matchline.webp)](https://akaadiarun.github.io/adi-portfolio/projects/matchline/) |
 
-- [About](#about)
-- [Features](#features)
-- [Technologies Used](#technologies-used)
-- [Projects](#projects)
-- [Setup](#setup)
-- [Usage](#usage)
-- [Contact](#contact)
+## Architecture
 
-## About
+The [Pages Router](src/pages) renders HTML for the homepage and each case study at build time. React and TypeScript run the interactive layers after hydration. A shared [app shell](src/pages/_app.tsx) keeps the navigation, fluid canvases and transition controller mounted between routes. The export needs only a static web server.
 
-This portfolio website is a compilation of my work and experience. It highlights my projects, skills, and background in computer science and web development. The site is designed to be responsive, ensuring a seamless experience across various devices.
+| Layer | Implementation |
+| --- | --- |
+| [Project content](src/content.ts) | Typed project records supply route slugs, metadata, links and article sections. |
+| [Scene](src/components/Scene.tsx) | Three.js, React Three Fiber and Rapier simulate floating rigid bodies and pointer forces. |
+| [Materials](src/components/studio.ts) | GLSL shaders model studio reflections, glass, brushed metal and graphite against animated noise. |
+| [Windows](src/components/panes.ts) | An SVG luminance mask and the Web Animations API reveal portions of the same moving scene. |
+| [Fluid](src/components/Fluid.tsx) | A WebGL 2 solver feeds two transparent compositing layers. |
+| [Motion](src/components/Motion.tsx) | GSAP, ScrollTrigger and Lenis coordinate scrolling, text reveals and route transitions. |
+| [Responsive layout](src/styles/global.css) | Fluid typography, a locally hosted variable Inter font and responsive grids adapt to screen width. |
 
-## Features
+### Rendering and physics
 
-- Responsive design for mobile and desktop
-- Interactive UI/UX with smooth transitions
-- Detailed sections for each project
-- Easy navigation
+The Rapier WebAssembly module advances a zero-gravity world at a fixed 60 Hz physics step. Damped impulses and torque keep each body moving independently. Compound colliders follow the shapes of the rings. A render pass captures the scene without glass so the glass shader can sample the surroundings for refraction, Fresnel reflections and color separation.
 
-## Technologies Used
+Each pane reserves an empty neighboring cell before it moves. Panes can also fold away and reopen. The mask pauses when the stage is offscreen or the document is hidden. Hovering or touching the stage reveals the full scene.
 
-- **Vite**: Fast build tool for modern web projects
-- **React**: JavaScript library for building user interfaces
-- **Bootstrap**: CSS framework for responsive design
-- **Framer Motion**: Library for animations and transitions
+<details>
+<summary>View the unmasked WebGL scene</summary>
 
-## Projects
+![The full simulation with reflective rings and refractive glass](docs/images/environment.webp)
 
-### 1. Poetify: Generate Shakespearean Poems
-- An AI-powered tool that generates poetry in the style of Shakespeare.
-- Utilizes a Recurrent Neural Network (RNN) with Long Short-Term Memory (LSTM) to model and generate text.
-- [GitHub Repository](https://github.com/akaAdiArun/Poetify)
+</details>
 
-### 2. Emotify: Real-Time Facial Expression Recognition
-- Leverages the power of YOLOv8 for accurate detection and interpretation of human facial emotions.
-- Utilizes a dataset sourced from Roboflow Universe.
-- [GitHub Repository](https://github.com/akaAdiArun/Emotify)
+### Fluid simulation
 
-## Setup
+Pointer direction and speed inject momentum into a floating-point velocity field. Each step advects velocity and dye, applies vorticity confinement and measures divergence. Ten Jacobi iterations estimate pressure before projection removes divergence. The dye dissipates and the solver sleeps when idle.
 
-To run this project locally, follow these steps:
+The grid runs at 28% of the CSS viewport resolution, capped at 512 × 330 cells. Two higher-resolution display passes reconstruct the field. A neutral core inverts the underlying pixels while a transparent rim carries the shared cobalt and crimson palette. This keeps text legible as the fluid moves between light and dark regions.
 
-1. Clone the repository
-    ```bash
-    git clone https://github.com/akaAdiArun/my-react-portfolio.git
-    ```
-2. Navigate to the project directory
-    ```bash
-    cd my-react-portfolio
-    ```
-3. Install dependencies
-    ```bash
-    npm install
-    ```
-4. Start the development server
-    ```bash
-    npm run dev
-    ```
+### Loading, navigation and accessibility
 
-## Usage
+The [intro](src/components/Intro.tsx) tracks initialization milestones including font readiness, poster decoding, physics startup and the first rendered frame. A visible-time clock lets a lagging animation catch up. A static scene fallback remains available when WebGL is unavailable.
 
-After starting the development server, open your browser and navigate to `http://localhost:3000` to see the portfolio in action. You can modify the content in the `src` directory to personalize the portfolio as needed.
+The [transition controller](src/components/TransitionLink.tsx) starts routing when the curtain closes or the entrance deadline expires, whichever comes first. Failed and stalled routes can fall back to native navigation. [Scroll coordination](src/components/scroll.ts) records positions by history entry so Back and Forward can restore different visits to the same URL.
 
-## Contact
+The site supports keyboard links, touch navigation and reduced motion. Direct links and reloads work from the exported project directories.
 
-Feel free to reach out if you have any questions or want to connect!
+## Local development
 
-- **Email**: adithyakrishna10000@gmail.com
-- **LinkedIn**: [Adithyakrishna Arunkumar](https://www.linkedin.com/in/adithyakrishnaa/)
+Use **Node.js 24** and npm. The repository includes a lockfile and an [MIT license](LICENSE).
 
-Thank you for visiting my portfolio! I hope you find my projects interesting and insightful.
+```sh
+git clone https://github.com/akaAdiArun/adi-portfolio.git
+cd adi-portfolio
+npm ci
+npm run dev
+```
+
+Open [the development site](http://localhost:3000/adi-portfolio/). Update the profile and projects in [src/content.ts](src/content.ts). Put public images in [public](public) and resolve them through the shared `asset()` helper so they retain the repository prefix.
+
+### Build and test
+
+```sh
+npm run lint
+npm run build
+npm run typecheck
+npm test
+node scripts/verify-export.mjs
+npm run preview
+```
+
+The [local preview](http://127.0.0.1:4173/adi-portfolio/) serves `out/` on loopback. Playwright starts the preview automatically for tests. Local tests use installed Google Chrome. CI installs full Chromium with `npx playwright install --with-deps --no-shell chromium` and runs the same tests with `CI=true`. The full browser compositor is important for the layered WebGL pixel comparisons.
+
+The [test suite](tests) covers slow frames, delayed resources, interrupted navigation, physical curtain visibility, history restoration, mobile layouts, accessibility, WebGL fallbacks and fluid compositing at two pixel densities. The [export check](scripts/verify-export.mjs) verifies local links, metadata, public asset bytes and the artifact file list.
+
+## Deployment
+
+[Next.js configuration](next.config.mjs) sets `output: 'export'`, trailing slashes and the base path `/adi-portfolio`. The [Pages workflow](.github/workflows/pages.yml) publishes `out/` with its project directories, `_next` assets, fonts, WebAssembly and `.nojekyll`.
+
+1. Select **GitHub Actions** in **Settings → Pages** and allow `main` in the `github-pages` environment.
+2. Review the commit on `main`. In **Actions → Owner-authorized portfolio release → Run workflow**, select `main` and enter the complete commit SHA. Only a fresh dispatch by the repository owner can publish.
+3. The build runs the production checks. The deploy job verifies the Pages source and current branch tip again before publishing. A push alone does not deploy.
+4. Open the live site in a fresh session. Check the four project links below, refresh each route and confirm the scene, navigation and history work at the repository prefix.
+
+### Rollback
+
+To roll back a release, restore the last working source tree in a new commit, retain the reviewed Pages workflow and dispatch it for the new SHA. The pre-migration source is preserved at `7161879b9bd5196f52770096129354279e793831` and its published artifact at `ec4b34f0bb171506938804ee98148a75e3c38fbb`. That artifact was built for the previous repository name. To recover that version at the current URL, rebuild the historical application with the `/adi-portfolio/` base, verify its asset URLs and publish the rebuilt output through an owner-authorized workflow. Leave the historical branch unchanged.
+
+## Projects and attribution
+
+- [Matchline](https://akaadiarun.github.io/adi-portfolio/projects/matchline/) uses the synthetic benchmark, recorded demo and screenshot from the [Matchline repository](https://github.com/akaAdiArun/matchline).
+- [Particles](https://akaadiarun.github.io/adi-portfolio/projects/particles/) links to the [public reading application](https://particles-club.pages.dev/). Its portfolio illustration uses sample data. The application source and user data are separate from this repository.
+- [RushBoard](https://akaadiarun.github.io/adi-portfolio/projects/rushboard/) uses the handoff screenshot, station flow and retry semantics documented in the [RushBoard repository](https://github.com/akaAdiArun/rushboard).
+- [Push vs Pull](https://akaadiarun.github.io/adi-portfolio/projects/push-vs-pull/) presents collaborative University of Victoria research. The [team repository](https://github.com/Rahilyw/csc466-push-vs-pull) documents the contributors, experiments and results.
+
+[Evangelos Giatsidis’s portfolio](https://giats.me/) and its [published implementation](https://github.com/Giats2498/giats-portfolio) informed the interaction design.
+
+## License
+
+The portfolio source is available under the [MIT license](LICENSE). Personal branding, project screenshots and third-party materials retain their respective rights. See the [Inter font license](public/Inter-LICENSE.txt), [third-party notices](public/THIRD-PARTY.txt) and [GSAP license](https://gsap.com/standard-license/).
