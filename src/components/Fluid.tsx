@@ -50,20 +50,33 @@ void main(){
     vec2 dir=b-a;
     vec2 d=uv/px-a;
     d-=dir*clamp(dot(dir,d)/max(.001,dot(dir,dir)),0.,1.);
-    // Keep the impulse a little broader than the ink so that the pressure
-    // field can bend a fine filament. Radii are specified in CSS pixels.
+    // A pressure impulse follows the live tip. The thinner swept segment
+    // only bridges pointer samples, so fast motion never breaks into dots.
     float fast=smoothstep(5.,21.,speed/cellsPerPixel);
-    float radius=max(.81,cellsPerPixel*mix(3.17,3.6,fast));
+    float radius=max(.81,cellsPerPixel*mix(3.1,3.5,fast));
     float falloff=dot(d,d)/(radius*radius);
-    float amount=exp(-falloff)*smoothstep(0.,.8,speed);
     vec2 axis=dir/max(.01,length(dir));
-    vec2 impulse=(axis+.16*vec2(-axis.y,axis.x)*sin(dot(uv/px,axis)*.3))*speed;
-    adv.xy=adv.xy*exp(-.079*dt)+impulse*exp(-.43*falloff)*.35;
-    // Backtrace the age with the dye. Fresh ink has zero age, so overlapping
-    // strokes stay bright while the older wake evaporates a little faster.
+    vec2 tip=uv/px-b;
+    float trail=clamp(-dot(tip,axis)/max(1.,length(dir)),0.,1.);
+    float size=max(1.5,cellsPerPixel*mix(11.5,12.8,fast));
+    float along=dot(tip,axis);
+    float axial=along+.72*trail*length(dir);
+    vec2 normal=vec2(-axis.y,axis.x);
+    // Incoming cross-flow bends the new deposit around a turn.
+    float crossFlow=dot(adv.xy,normal);
+    float across=dot(tip,normal)-clamp(crossFlow,-1.5,1.5)*.55;
+    float head=(across*across+axial*axial)/(size*size);
+    float movement=smoothstep(0.,.8,speed);
+    float amount=movement*(mix(.48,.73,fast)*exp(-falloff)+mix(.68,.43,fast)*exp(-head)*(1.-.82*trail));
+    vec2 impulse=axis*speed*(.12*exp(-.43*falloff)+.29*exp(-.77*head)*(1.-.75*trail));
+    impulse+=normal*crossFlow*.28*exp(-.65*head)*movement;
+    adv.xy=adv.xy*exp(-.079*dt)+impulse;
+    // The edge of the wake dissipates first, leaving a fine curling thread.
     float age=adv.w/max(adv.z,.0001);
-    float retained=adv.z*exp(-(.079+.025*smoothstep(1.5,7.,age))*dt);
-    float total=retained+amount*mix(.50,.78,fast);
+    float edge=1.-smoothstep(.16,.76,adv.z);
+    float decay=.073+.12*edge+.029*smoothstep(2.,8.,age);
+    float retained=adv.z*exp(-decay*dt);
+    float total=retained+amount;
     float dye=min(.83,total);
     value=vec4(adv.xy,dye,(age+dt)*retained*dye/max(total,.0001));
   }else if(pass==1 || pass==3){

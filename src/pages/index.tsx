@@ -15,6 +15,23 @@ function Label({ children }: { children: string }) {
   )
 }
 
+function SectionTitle({ children }: { children: string }) {
+  const words = children.split(' ')
+  return (
+    <h2 data-wave-ink data-assemble aria-label={children + '.'}>
+      {words.map((word, index) => (
+        <span key={index} aria-hidden="true">
+          {index > 0 && ' '}
+          <span className="word">
+            {word}
+            {index === words.length - 1 && <span>.</span>}
+          </span>
+        </span>
+      ))}
+    </h2>
+  )
+}
+
 export default function Home() {
   return (
     <>
@@ -34,7 +51,7 @@ export default function Home() {
             )}
           </div>
           <div>
-            <h2 data-wave-ink className="bio" aria-label={profile.bio}>
+            <h2 data-wave-ink data-assemble className="bio" aria-label={profile.bio}>
               {profile.bio.split(' ').map((word, i) => (
                 <span aria-hidden="true" key={i}>
                   <span className="word">{word}</span>{' '}
@@ -48,9 +65,7 @@ export default function Home() {
         </section>
         <section id="work">
           <Label>02 / Work</Label>
-          <h2 data-wave-ink data-reveal>
-            Selected work<span>.</span>
-          </h2>
+          <SectionTitle>Selected work</SectionTitle>
           <div className="projects">
             {projects.map((project) => (
               <Link
@@ -61,7 +76,7 @@ export default function Home() {
               >
                 <ProjectArt project={project} />
                 <div className="projectMeta">
-                  <div>
+                  <div data-reveal data-stagger>
                     <h3 data-wave-ink>{project.title}</h3>
                     <p>{project.category}</p>
                   </div>
@@ -76,9 +91,7 @@ export default function Home() {
         <section id="skills" className="split">
           <Label>03 / Skills</Label>
           <div>
-            <h2 data-wave-ink data-reveal>
-              Technical skills<span>.</span>
-            </h2>
+            <SectionTitle>Technical skills</SectionTitle>
             <div data-reveal data-stagger className="lines">
               {skills.map((item) => (
                 <div key={item.title}>
@@ -92,9 +105,7 @@ export default function Home() {
         <section id="background" className="split">
           <Label>04 / Background</Label>
           <div>
-            <h2 data-wave-ink data-reveal>
-              Background<span>.</span>
-            </h2>
+            <SectionTitle>Background</SectionTitle>
             <div className="lines" data-reveal data-stagger>
               <div>
                 <h3 data-wave-ink>{profile.education}</h3>

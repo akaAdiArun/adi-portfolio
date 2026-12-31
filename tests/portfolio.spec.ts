@@ -660,26 +660,28 @@ test('peripheral pane folds, occupancy, pause, offscreen and reduced motion', as
   const first = await capture('apertures-initial')
   // Bright reflections also count as paper in the screenshot. Check exact
   // opening areas below using the scale of each SVG rectangle.
-  expect(first.coverage).toBeGreaterThan(0.17)
-  expect(first.coverage).toBeLessThan(0.23)
+  expect(first.coverage).toBeGreaterThan(0.15)
+  expect(first.coverage).toBeLessThan(0.21)
   // Sample several staggered starts. Count actual changes, including a slide
   // ending and a different fold beginning within the same half second.
   let previous = await state()
-  const middle = previous.slice(7, 14)
+  expect(previous).toHaveLength(12)
+  const center = (values: string[]) => [values[2], values[3], values[8], values[9]]
+  const middle = center(previous)
   const visible = () =>
     panes.evaluateAll(
       (els) =>
         els.reduce((area, el) => {
           const m = new DOMMatrix(getComputedStyle(el).transform)
-          return area + m.a * m.d
-        }, 0) / els.length,
+          return area + m.a * m.d * Number(el.getAttribute('height'))
+        }, 0) / els.reduce((area, el) => area + Number(el.getAttribute('height')), 0),
     )
   let peak = 0
   for (let i = 0; i < 14; i++) {
     await page.waitForTimeout(500)
     const current = await state()
-    expect(current.slice(7, 14)).toEqual(middle)
-    expect(await visible()).toBeCloseTo(17 / 21, 4)
+    expect(center(current)).toEqual(middle)
+    expect(await visible()).toBeCloseTo(10 / 12, 4)
     peak = Math.max(peak, current.filter((matrix, index) => matrix !== previous[index]).length)
     previous = current
   }
@@ -723,11 +725,11 @@ test('peripheral pane folds, occupancy, pause, offscreen and reduced motion', as
     )
     .toBe(true)
   await page.setViewportSize({ width: 390, height: 820 })
-  await expect(panes).toHaveCount(12)
+  await expect(panes).toHaveCount(9)
   const mobile = await state()
   await expect.poll(state).not.toEqual(mobile)
-  expect((await state()).slice(4, 8)).toEqual(mobile.slice(4, 8))
-  expect(await visible()).toBeCloseTo(10 / 12, 4)
+  expect((await state()).slice(3, 6)).toEqual(mobile.slice(3, 6))
+  expect(await visible()).toBeCloseTo(0.8, 4)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(page.locator('.field canvas')).toHaveCount(0)
   await expect
@@ -926,7 +928,7 @@ test('shared palette cycles on the live scene and fluid without replacing either
         value('.copy em', 'color'),
         value('.available i', 'background-color'),
         value('.eyebrow i', 'background-color'),
-        value('#work h2 span', 'color'),
+        value('#work h2 .word > span', 'color'),
       ]
     })
   const stage = await page.locator('.stage').boundingBox()

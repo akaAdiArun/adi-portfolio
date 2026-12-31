@@ -366,10 +366,11 @@ small {
 .study h1 {
   margin-block: 0.13em 0.22em;
 }
-.bio span {
+[data-assemble] > span,
+[data-assemble] .word {
   color: inherit;
 }
-.bio .word {
+[data-assemble] .word {
   display: inline-block;
 }
 .menu:focus-visible {
@@ -916,6 +917,9 @@ section.closing {
   overflow: clip;
 }
 .closing h2 {
+  /* Extend the ink canvas beyond the glyphs without moving the line box. */
+  padding-block: 0.14em;
+  margin-block: -0.14em;
   font-size: min(7vw, 132px);
   line-height: 1;
   max-width: 8.4em;
@@ -923,12 +927,48 @@ section.closing {
   letter-spacing: -0.065em;
 }
 .closingArt {
+  container-type: size;
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
 }
+/* Match the first two edge poses until the physics scene has painted. */
+.entryMark {
+  position: absolute;
+  width: min(7.83%, 18.2cqh);
+  left: 9.7%;
+  top: 0;
+  transform: translate(-50%, 4%) rotate(-6deg);
+  border-radius: 50%;
+  background: var(--paper);
+  border: 0.35vw solid #a1a4ae;
+  fill: var(--accent);
+}
+.entryMark + .entryMark {
+  width: min(7.05%, 16.4cqh);
+  left: 91.5%;
+  top: auto;
+  bottom: 0;
+  transform: translate(-50%, -4%) rotate(13deg);
+  background: var(--ink);
+  fill: var(--paper);
+}
+.closingArt:has(canvas[data-painted]) .entryMark {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .entryMark {
+    display: none;
+  }
+}
 @media (max-width: 760px) {
+  .entryMark {
+    width: 10.19%;
+  }
+  .entryMark + .entryMark {
+    width: 9.18%;
+  }
   .closing h2 {
     font-size: 9.2vw;
     max-width: 7em;
@@ -1174,7 +1214,8 @@ main .waveInk {
 }
 [data-wave-ink] > em,
 [data-wave-ink] > sup,
-:is(h1, h2)[data-wave-ink]:not(.bio) > span {
+:is(h1, h2)[data-wave-ink]:not([data-assemble]) > span,
+[data-assemble] .word > span {
   position: relative;
   z-index: 1;
 }

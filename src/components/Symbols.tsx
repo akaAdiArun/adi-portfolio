@@ -7,7 +7,7 @@ import {
   type RapierRigidBody,
   useBeforePhysicsStep,
 } from '@react-three/rapier'
-import { Suspense, useEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as T from 'three'
 import { marks } from './marks'
 import { crimsonMix } from './palette'
@@ -31,18 +31,25 @@ function stamp(path: string) {
   return texture
 }
 
+// Wait for a real mesh draw, including on cold jumps past the preload zone.
+function painted({ domElement }: T.WebGLRenderer) {
+  if (!domElement.dataset.painted) domElement.dataset.painted = 'true'
+}
+
 function Medallion({ index, radius }: { index: number; radius: number }) {
   const face = useMemo(() => stamp(marks[index].path), [index])
   useEffect(() => () => face.dispose(), [face])
   const shell = useRef<T.MeshStandardMaterial>(null)
   const print = useRef<T.MeshBasicMaterial>(null)
-  useBeforePhysicsStep(() => {
+  function tint() {
     const accent = index % 3 === 0 ? shell.current : index % 3 === 1 ? print.current : null
     accent?.color.lerpColors(blue, red, crimsonMix())
-  })
+  }
+  useLayoutEffect(tint, [index])
+  useBeforePhysicsStep(tint)
   return (
     <group scale={radius} name={marks[index].title}>
-      <mesh rotation={[Math.PI / 2, 0, 0]}>
+      <mesh rotation={[Math.PI / 2, 0, 0]} onAfterRender={index === 4 ? painted : undefined}>
         <cylinderGeometry args={[1, 1, 0.24, 64]} />
         <meshStandardMaterial metalness={0.6} roughness={0.27} color="#858997" />
       </mesh>
@@ -81,12 +88,54 @@ function Medallion({ index, radius }: { index: number; radius: number }) {
 // seven rigid bodies below the crop instead of allocating on a timer.
 function Toss({ active }: { active: boolean }) {
   const canvas = useThree((s) => s.gl.domElement)
+  const invalidate = useThree((s) => s.invalidate)
+  // Inside the physics Suspense boundary, draw a real frame on demand to
+  // upload textures and compile materials without advancing the simulation.
+  useLayoutEffect(() => {
+    const lost = () => canvas.removeAttribute('data-painted')
+    const restored = () => invalidate()
+    canvas.addEventListener('webglcontextlost', lost)
+    canvas.addEventListener('webglcontextrestored', restored)
+    invalidate()
+    return () => {
+      canvas.removeEventListener('webglcontextlost', lost)
+      canvas.removeEventListener('webglcontextrestored', restored)
+      lost()
+    }
+  }, [canvas, invalidate])
   const width = useThree((s) => s.viewport.width)
   const small = useThree((s) => s.size.width <= 760)
   const barrier = width * (small ? 0.345 : 0.316)
   const bodies = useRef<(RapierRigidBody | null)[]>([])
   const pointer = useRef<{ x: number; y: number } | null>(null)
   const radius = Math.min(1, width * (small ? 0.056 : 0.043))
+  // On a return through a narrow strip, the whole paused group may have
+  // drifted below it. Re-stage only the nearest unseen body at that edge.
+  const entering = useRef(false)
+  useLayoutEffect(() => {
+    entering.current = active
+  }, [active])
+  function alignEntry() {
+    const box = canvas.getBoundingClientRect()
+    const edge = box.top > 0 ? 1 : -1
+    const strip = (10 * (edge === 1 ? innerHeight - box.top : box.bottom)) / box.height
+    if (strip <= 0 || strip > 2) return
+    let nearest: RapierRigidBody | null = null
+    let distance = Infinity
+    for (const body of bodies.current) {
+      if (!body) continue
+      const gap = 5 - edge * body.translation().y
+      if (gap < distance) {
+        nearest = body
+        distance = gap
+      }
+    }
+    if (!nearest || (distance >= -radius && distance <= strip + radius)) return
+    const side = Math.sign(nearest.translation().x)
+    nearest.setTranslation({ x: side * width * 0.405, y: edge * (5 - radius), z: 0 }, true)
+    nearest.setRotation(new T.Quaternion().setFromEuler(new T.Euler(-0.24, side * 0.33, side * 0.18)), true)
+    nearest.setLinvel({ x: 0, y: edge === 1 ? 0.18 : 3.2, z: 0 }, true)
+  }
   useEffect(() => {
     if (!active) return
     function move(event: PointerEvent) {
@@ -105,6 +154,10 @@ function Toss({ active }: { active: boolean }) {
   }, [active, canvas, width])
 
   useBeforePhysicsStep(() => {
+    if (entering.current) {
+      entering.current = false
+      alignEntry()
+    }
     const mouse = pointer.current
     pointer.current = null
     for (const [i, body] of bodies.current.entries()) {
@@ -164,10 +217,12 @@ function Toss({ active }: { active: boolean }) {
             colliders={false}
             position={[
               side * (0.403 + 0.012 * (i % 4)) * width,
-              [1.25, -2.2, -3.3, 2.9, -6.2, 0.25, -1][i],
+              // Start one face just inside either edge of the crop. The
+              // remaining bodies arrive at different points on their arcs.
+              [1.25, -1.7, -3.3, 2.9, 5 - 1.08 * r, -5 + 1.08 * r, -1][i],
               0,
             ]}
-            linearVelocity={[0, [3.1, 5, -3.1, -0.3, 0, -3, 4][i], 0]}
+            linearVelocity={[0, [3.1, 5, -3.1, -0.3, 0.18, 3.2, 4][i], 0]}
             rotation={[-0.24, side * 0.33, side * (0.38 - i * 0.12)]}
             angularVelocity={[0.07, side * 0.12, side * 0.23]}
             enabledTranslations={[true, true, false]}

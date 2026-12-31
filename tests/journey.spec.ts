@@ -142,3 +142,63 @@ test('transparent portrait and closing physics render, pause, resume and release
   await expect(title).toBeVisible()
   await expect(page.locator('.scrollIndicator')).toBeHidden()
 })
+
+for (const width of [1280, 390]) {
+  test(
+    'closing prepaints, shows real icon pixels and finishes after reversal at ' + width,
+    async ({ page }) => {
+      const height = 880
+      await page.setViewportSize({ width, height })
+      await page.goto('./')
+      await expect(page.locator('.intro')).toBeHidden()
+      const heading = page.locator('.closing h2')
+      const art = page.locator('.closingArt')
+      const place = (top: number) =>
+        art.evaluate((el, y) => {
+          scrollBy({ top: el.getBoundingClientRect().top - y, behavior: 'instant' })
+        }, top)
+      await expect(art.locator('canvas')).toHaveCount(0)
+      await place(height * 1.6)
+      await expect(art.locator('canvas[data-painted]')).toHaveCount(1)
+      await expect(art).toHaveAttribute('data-active', 'false')
+      await expect(art.locator('.entryMark').first()).toBeHidden()
+
+      // Both side strips are clear of navigation, text, and the footer. Two
+      // screenshots must contain real ink and show the moving medallions.
+      await place(95)
+      await expect(art).toHaveAttribute('data-active', 'true')
+      const rails = async () => {
+        const box = (await art.boundingBox())!
+        const h = Math.floor(Math.min(box.height - 4, height - box.y - 4))
+        const strip = Math.floor(width * 0.16)
+        const frame = await page.screenshot()
+        const data = await Promise.all(
+          [0, width - strip].map((left) =>
+            sharp(frame)
+              .extract({ left, top: Math.ceil(box.y) + 2, width: strip, height: h })
+              .greyscale()
+              .raw()
+              .toBuffer(),
+          ),
+        )
+        return Buffer.concat(data)
+      }
+      const first = await rails()
+      expect(first.filter((v) => v < 155).length).toBeGreaterThan(250)
+      await page.mouse.wheel(0, -95)
+      await expect(heading).toHaveCSS('transform', 'none')
+      await expect(heading).toHaveCSS('opacity', '1')
+      await expect(heading).toHaveCSS('clip-path', 'none')
+      await expect(heading.locator('canvas.waveInk')).toBeInViewport()
+      await expect(heading).toBeInViewport({ ratio: 1 })
+      const second = await rails()
+      expect(second.filter((v, i) => v < 155 && first[i] > 210).length).toBeGreaterThan(180)
+      // Stop near the original scrub start. Reversing must not re-mask any line.
+      await heading.evaluate((el) => scrollBy(0, el.getBoundingClientRect().top - innerHeight * 0.87))
+      await page.waitForTimeout(250)
+      await expect(heading).toHaveCSS('clip-path', 'none')
+      await expect(heading).toHaveCSS('transform', 'none')
+      await expect(heading).toHaveCSS('opacity', '1')
+    },
+  )
+}

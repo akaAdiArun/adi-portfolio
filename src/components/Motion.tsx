@@ -15,20 +15,36 @@ export function Motion({ pageKey }: { pageKey: string }) {
     window.dispatchEvent(new Event('page-apertures'))
     const motion = gsap.matchMedia()
     motion.add('(prefers-reduced-motion: no-preference)', () => {
+      // The closing line finishes even if the reader stops or reverses.
+      const closing = document.querySelector<HTMLElement>('.closing h2')
+      if (closing) {
+        gsap.from(closing, {
+          y: 32,
+          opacity: 0,
+          duration: 0.85,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: { trigger: closing, start: 'top bottom', once: true },
+        })
+      }
+      document.querySelectorAll<HTMLElement>('[data-assemble]').forEach((title) => {
+        const words = title.querySelectorAll('.word')
+        // Bring neighboring words together over a short, bounded stagger.
+        // Preserve the text layout and the stationary ink aperture.
+        gsap.from(words, {
+          x: (i) => (words.length === 1 ? 0 : (i % 2 ? 1 : -1) * 14),
+          yPercent: (i) => 32 + (i % 3) * 6,
+          rotationX: -26,
+          transformPerspective: 620,
+          opacity: 0,
+          duration: 0.82,
+          stagger: Math.min(0.095, 0.48 / words.length),
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: { trigger: title, start: 'top 93%', once: true },
+        })
+      })
       document.querySelectorAll<HTMLElement>('[data-reveal]').forEach((el) => {
-        if (el.matches('h2[data-wave-ink]')) {
-          gsap.fromTo(
-            el,
-            { yPercent: 25, clipPath: 'inset(0% 0% 100% 0%)' },
-            {
-              yPercent: 0,
-              clipPath: 'inset(0% 0% 0% 0%)',
-              ease: 'power2.out',
-              scrollTrigger: { trigger: el, start: 'top bottom', end: 'top 72%', scrub: true },
-            },
-          )
-          return
-        }
         if (el.matches('.chapter')) {
           gsap.from(el, {
             opacity: 0,
@@ -55,16 +71,6 @@ export function Motion({ pageKey }: { pageKey: string }) {
           ease: 'none',
           scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true },
         })
-      if (document.querySelector('.bio')) {
-        gsap.from('.bio .word', {
-          yPercent: 48,
-          opacity: 0,
-          duration: 0.65,
-          stagger: 0.025,
-          ease: 'power3.out',
-          scrollTrigger: { trigger: '.bio', start: 'top 96%', end: 'top 58%', scrub: true },
-        })
-      }
       if (document.querySelector('.portrait')) {
         gsap.fromTo(
           '.portrait',

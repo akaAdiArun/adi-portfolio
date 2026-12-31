@@ -157,7 +157,7 @@ export default function Hero() {
     return () => media.removeEventListener('change', adapt)
   }, [])
   const windows = compact ? compactWindows : wideWindows
-  const { columns, initial } = windows
+  const { columns, heights, initial } = windows
   const panes = useRef<ReturnType<typeof animatePanes> | null>(null)
   useEffect(() => {
     if (!live || !mask.current) return
@@ -234,7 +234,12 @@ export default function Hero() {
               <rect width={columns * 100} height="300" fill="white" />
               <g ref={mask} fill="black">
                 {initial.map((transform, index) => (
-                  <rect key={columns + '-' + index} width="100" height="100" style={{ transform }} />
+                  <rect
+                    key={columns + '-' + index}
+                    width="100"
+                    height={heights[index]}
+                    style={{ transform }}
+                  />
                 ))}
               </g>
             </mask>
