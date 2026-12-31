@@ -662,12 +662,19 @@ test('peripheral pane folds, occupancy, pause, offscreen and reduced motion', as
   // opening areas below using the scale of each SVG rectangle.
   expect(first.coverage).toBeGreaterThan(0.15)
   expect(first.coverage).toBeLessThan(0.21)
-  // Sample several staggered starts. Count actual changes, including a slide
-  // ending and a different fold beginning within the same half second.
-  let previous = await state()
-  expect(previous).toHaveLength(12)
+  // A slide transfers the same visible opening to the destination rectangle
+  // and collapses the source. Compare occupied transforms, not element IDs.
+  const openings = async () =>
+    new Set(
+      await panes.evaluateAll((els) =>
+        els.map((el) => getComputedStyle(el).transform).filter((v) => new DOMMatrix(v).d > 0),
+      ),
+    )
+  const initial = await state()
+  expect(initial).toHaveLength(12)
   const center = (values: string[]) => [values[2], values[3], values[8], values[9]]
-  const middle = center(previous)
+  const middle = center(initial)
+  let previous = await openings()
   const visible = () =>
     panes.evaluateAll(
       (els) =>
@@ -682,8 +689,13 @@ test('peripheral pane folds, occupancy, pause, offscreen and reduced motion', as
     const current = await state()
     expect(center(current)).toEqual(middle)
     expect(await visible()).toBeCloseTo(10 / 12, 4)
-    peak = Math.max(peak, current.filter((matrix, index) => matrix !== previous[index]).length)
-    previous = current
+    const next = await openings()
+    peak = Math.max(
+      peak,
+      [...previous].filter((v) => !next.has(v)).length,
+      [...next].filter((v) => !previous.has(v)).length,
+    )
+    previous = next
   }
   expect(peak).toBeGreaterThan(0)
   expect(peak).toBeLessThanOrEqual(2)
