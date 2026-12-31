@@ -66,7 +66,7 @@ void main(){
     float crossFlow=dot(adv.xy,normal);
     float across=dot(tip,normal)-clamp(crossFlow,-1.5,1.5)*.55;
     // Narrow only across the stroke. Keep the tip's reach and decay time.
-    across/=.78;
+    across/=.61;
     float head=(across*across+axial*axial)/(size*size);
     float movement=smoothstep(0.,.8,speed);
     float amount=movement*(mix(.48,.73,fast)*exp(-falloff)+mix(.68,.43,fast)*exp(-head)*(1.-.82*trail));

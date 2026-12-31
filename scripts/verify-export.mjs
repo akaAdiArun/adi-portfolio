@@ -51,7 +51,7 @@ for (const path of pages) {
     'property="og:description"',
     'name="twitter:card"',
     'https://akaadiarun.github.io' + prefix + 'social.png',
-    'href="' + prefix + 'mark.svg"',
+    'rel="icon" href="' + prefix + 'mark.svg?v=2"',
   ]) {
     assert(html.includes(tag), path + ' missing ' + tag)
   }

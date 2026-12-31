@@ -35,7 +35,7 @@ export default function App({ Component, pageProps, router }: AppProps) {
         <meta property="og:description" content={pageProps.project?.summary ?? profile.intro} />
         <meta property="og:image" content={'https://akaadiarun.github.io' + asset('social.png')} />
         <meta name="twitter:card" content="summary_large_image" />
-        <link rel="icon" href={asset('mark.svg')} />
+        <link rel="icon" href={asset('mark.svg?v=2')} />
       </Head>
       <Intro />
       <div id="top">
