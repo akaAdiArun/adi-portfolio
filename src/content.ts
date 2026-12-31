@@ -19,7 +19,7 @@ export const profile = {
   github: 'https://github.com/akaAdiArun',
   linkedin: 'https://www.linkedin.com/in/adithyakrishnaa/' as string | null,
   resume: null as string | null,
-  portrait: null as string | null,
+  portrait: 'adi.webp' as string | null,
   experience: [] as { role: string; organization: string; period: string }[],
 }
 

@@ -10,6 +10,7 @@ const assets = [
   'social.png',
   'field.webp',
   'mobile.webp',
+  'adi.webp',
   'matchline.png',
   'rushboard.png',
   'Inter-LICENSE.txt',

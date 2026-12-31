@@ -3,6 +3,7 @@ import Image from 'next/image'
 import { asset, profile, projects, skills } from '@/content'
 import { Arrow, Resume } from '@/components/Structure'
 import { ProjectArt } from '@/components/ProjectArt'
+import { Closing } from '@/components/Closing'
 import Hero from '@/components/Hero'
 
 function Label({ children }: { children: string }) {
@@ -27,12 +28,12 @@ export default function Home() {
                 src={asset(profile.portrait)}
                 alt={profile.name}
                 className="portrait"
-                width={460}
-                height={550}
+                width={900}
+                height={1950}
               />
             )}
           </div>
-          <div data-reveal data-stagger>
+          <div>
             <h2 data-wave-ink className="bio" aria-label={profile.bio}>
               {profile.bio.split(' ').map((word, i) => (
                 <span aria-hidden="true" key={i}>
@@ -40,7 +41,9 @@ export default function Home() {
                 </span>
               ))}
             </h2>
-            <p className="bodyCopy">{profile.story}</p>
+            <p data-reveal className="bodyCopy">
+              {profile.story}
+            </p>
           </div>
         </section>
         <section id="work">
@@ -51,7 +54,6 @@ export default function Home() {
           <div className="projects">
             {projects.map((project) => (
               <Link
-                data-reveal
                 key={project.slug}
                 href={'/projects/' + project.slug + '/'}
                 className="project"
@@ -128,6 +130,7 @@ export default function Home() {
           </div>
         </section>
       </div>
+      <Closing />
     </>
   )
 }

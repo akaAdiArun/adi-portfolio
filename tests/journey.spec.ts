@@ -1,0 +1,144 @@
+import { test, expect } from '@playwright/test'
+import { profile } from '../src/content'
+import sharp from 'sharp'
+
+test.beforeEach(async ({ page }) => {
+  await page.route('https://get.geojs.io/**', (route) => route.fulfill({ json: {} }))
+})
+
+test('floating controls, keyboard and wheel progress follow document size across routes', async ({
+  page,
+}) => {
+  await page.goto('./')
+  await expect(page.locator('.intro')).toBeHidden()
+  const bar = page.locator('.scrollIndicator')
+  await expect(bar).toHaveAttribute('aria-hidden', 'true')
+  const error = () =>
+    bar.evaluate((el) => {
+      const limit = document.documentElement.scrollHeight - innerHeight
+      return Math.abs(Number(getComputedStyle(el).getPropertyValue('--progress')) - scrollY / limit)
+    })
+  await page.mouse.wheel(0, 740)
+  await expect(bar).toHaveClass(/moving/)
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(580)
+  await expect.poll(error).toBeLessThan(0.003)
+  await expect(bar).toHaveCSS('opacity', '0')
+  expect(await page.locator('header').evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none')
+  await page.keyboard.press('End')
+  await expect
+    .poll(() => page.evaluate(() => innerHeight + scrollY >= document.documentElement.scrollHeight - 1))
+    .toBe(true)
+  await expect.poll(error).toBeLessThan(0.003)
+  await page.setViewportSize({ width: 820, height: 630 })
+  await expect.poll(error).toBeLessThan(0.003)
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  await page.evaluate(() => {
+    const positions: number[] = []
+    Object.assign(window, { positions })
+    window.addEventListener('scroll', () => positions.push(scrollY))
+  })
+  await page.locator('nav a[href="#work"]').click()
+  await expect(page).toHaveURL(/#work$/)
+  const path: number[] = await page.evaluate(() => Reflect.get(window, 'positions'))
+  expect(path.length).toBeGreaterThan(2)
+  expect(path.every((y, i) => !i || y <= path[i - 1] + 1)).toBe(true)
+  await expect(page.locator('#work h2')).toBeInViewport()
+  await expect(page.locator('.routeSky')).toBeHidden()
+  await page.locator('.project').first().click()
+  await expect(page.locator('article')).toBeVisible()
+  await expect(page.locator('.routeSky')).toBeHidden()
+  await expect.poll(error).toBeLessThan(0.003)
+  await page.mouse.wheel(0, 490)
+  await expect(bar).toHaveClass(/moving/)
+  await expect.poll(error).toBeLessThan(0.003)
+})
+
+test('mobile viewport contracts around its center, swaps at rest and expands on a shared sky', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('./#work')
+  await expect(page.locator('.intro')).toBeHidden()
+  const count = await page.evaluate(() => {
+    const samples: { scale: number; opacity: number; article: boolean; rounded: boolean; sky: boolean }[] = []
+    const viewport = document.querySelector<HTMLElement>('.pageViewport')!
+    const collect = () => {
+      if (!document.querySelector('.routeSky[data-busy]')) return
+      const box = viewport.getBoundingClientRect()
+      samples.push({
+        scale: box.width / innerWidth,
+        opacity: Number(getComputedStyle(viewport).opacity),
+        article: !!document.querySelector('article'),
+        rounded: viewport.style.clipPath.includes('round'),
+        sky: !!document.querySelector('.routeSky canvas'),
+      })
+    }
+    new MutationObserver(collect).observe(viewport, { attributes: true })
+    Object.assign(window, { samples })
+    return history.length
+  })
+  await page.locator('.project').first().click()
+  await expect(page.locator('article h1')).toBeInViewport()
+  await expect(page.locator('.routeSky')).toBeHidden()
+  const samples: { scale: number; opacity: number; article: boolean; rounded: boolean; sky: boolean }[] =
+    await page.evaluate(() => Reflect.get(window, 'samples'))
+  for (const article of [false, true]) {
+    expect(samples.some((s) => s.article === article && s.scale <= 0.8 && s.rounded)).toBe(true)
+  }
+  expect(samples.some((s) => s.sky)).toBe(true)
+  await expect(page.locator('.pageViewport')).toHaveCSS('transform', 'none')
+  await expect(page.locator('article')).toHaveCSS('opacity', '1')
+  await page.goBack()
+  await expect(page.locator('#work')).toBeInViewport()
+  await expect(page.locator('.routeSky')).toBeHidden()
+  await page.goForward()
+  await expect(page.locator('article h1')).toBeInViewport()
+  await expect(page.locator('.routeSky')).toBeHidden()
+  expect(await page.evaluate(() => history.length)).toBe(count + 1)
+  await expect(page.locator('.intro')).toBeHidden()
+})
+
+test('transparent portrait and closing physics render, pause, resume and release', async ({ page }) => {
+  const info = await sharp('public/' + profile.portrait).metadata()
+  expect([info.width, info.height, info.hasAlpha, !!info.exif]).toEqual([900, 1950, true, false])
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype
+    const draw = gl.drawElements
+    let calls = 0
+    gl.drawElements = function (...args) {
+      if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest('.closingArt'))
+        Reflect.set(window, 'symbolDraws', ++calls)
+      draw.apply(this, args)
+    }
+  })
+  const calls = () => page.evaluate(() => Number(Reflect.get(window, 'symbolDraws') || 0))
+  await page.goto('./')
+  await expect(page.locator('.intro')).toBeHidden()
+  const portrait = page.getByRole('img', { name: profile.name, exact: true })
+  await portrait.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await expect(portrait).toBeInViewport({ ratio: 0.99 })
+  await expect(portrait).toHaveCSS('opacity', '1')
+  expect(await portrait.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(900)
+  const title = page.locator('.closing h2')
+  const art = page.locator('.closingArt')
+  await expect(art.locator('canvas')).toHaveCount(0)
+  await title.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await expect(title).toHaveAccessibleName("Let's turn good ideas into working software.")
+  await expect.poll(calls).toBeGreaterThan(60)
+  const first = await calls()
+  await page.mouse.move(115, 590)
+  await page.mouse.move(161, 174, { steps: 10 })
+  await expect.poll(calls).toBeGreaterThan(first + 60)
+  await page.locator('#skills').evaluate((el) => el.scrollIntoView())
+  await expect(art).toHaveAttribute('data-active', 'false')
+  await page.waitForTimeout(350)
+  const paused = await calls()
+  await page.waitForTimeout(450)
+  expect(await calls()).toBe(paused)
+  await title.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await expect.poll(calls).toBeGreaterThan(paused + 60)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(art.locator('canvas')).toHaveCount(0)
+  await expect(title).toBeVisible()
+  await expect(page.locator('.scrollIndicator')).toBeHidden()
+})

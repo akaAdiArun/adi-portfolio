@@ -553,3 +553,19 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Technology symbols
+
+Vector paths from Simple Icons 15.10.0 (CC0 1.0 Universal).
+https://github.com/simple-icons/simple-icons/tree/15.10.0
+https://creativecommons.org/publicdomain/zero/1.0/
+Logos identify the tools used. All trademarks belong to their respective owners.
+Git logo by Jason Long, CC BY 3.0, rendered in the site palette.
+https://creativecommons.org/licenses/by/3.0/
+Python - https://www.python.org/community/logos/
+React - https://github.com/facebook/create-react-app/blob/282c03f9525fdf8061ffa1ec50dce89296d916bd/test/fixtures/relative-paths/src/logo.svg
+TypeScript - https://www.typescriptlang.org/branding
+Docker - https://www.docker.com/company/newsroom/media-resources
+FastAPI - https://github.com/tiangolo/fastapi/blob/ffb4f77a11f83132b521ba0aac6c95792c19e797/docs/en/docs/img/icon-white.svg
+Git - https://git-scm.com/downloads/logos
+PostgreSQL - https://wiki.postgresql.org/wiki/Logo

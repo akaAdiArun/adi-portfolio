@@ -252,9 +252,10 @@ h2.bio {
   letter-spacing: -0.059em;
 }
 .portrait {
-  width: 76%;
+  display: block;
+  width: 80%;
+  max-width: 260px;
   height: auto;
-  border-radius: 14px;
 }
 .bodyCopy {
   max-width: 32em;
@@ -445,8 +446,8 @@ small {
     grid-template-columns: 1fr;
   }
   .portrait {
-    width: 50%;
-    margin-bottom: 30px;
+    width: min(51%, 225px, 27svh);
+    margin: 0 auto 40px;
   }
   .lines > div {
     padding: 1.5em 0;
@@ -648,17 +649,68 @@ nav a {
 .expanded nav a:nth-child(4) {
   transition-delay: 0.18s;
 }
-header::before {
+/* Local paper backings travel with the controls. The rest of the
+   header stays transparent, even over artwork and the contact sky. */
+.logo,
+.available {
+  position: relative;
+}
+.logo::before,
+.available::before {
   content: '';
   position: absolute;
-  inset: 0;
-  background: #f6f6f3ef;
-  backdrop-filter: blur(10px);
-  opacity: 0;
-  transition: opacity 0.3s;
+  inset: -0.65em -0.95em;
+  z-index: -1;
+  border-radius: 99px;
+  background: var(--paper);
 }
-header.scrolled::before {
-  opacity: 1;
+.logo::before {
+  inset: -8px -11px;
+}
+.menu {
+  box-shadow:
+    0 0 0 1px #ffffff50,
+    0 3px 14px #1919190c;
+}
+.project figure > :first-child {
+  translate: 0 var(--drift, 0%);
+}
+.scrollIndicator {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  html.lenis {
+    scrollbar-width: none;
+  }
+  .lenis .scrollIndicator {
+    --thumb: clamp(32px, 6vh, 78px);
+    display: block;
+    position: fixed;
+    z-index: 9;
+    right: max(6px, 0.6vw);
+    top: 10%;
+    height: 80%;
+    width: 3px;
+    pointer-events: none;
+    border-radius: 4px;
+    mix-blend-mode: difference;
+    background: #ffffff22;
+    opacity: 0;
+    transition: opacity 550ms;
+  }
+  .lenis:not(.initializing) .scrollIndicator.moving {
+    opacity: 0.86;
+    transition-duration: 140ms;
+  }
+  .scrollIndicator::after {
+    content: '';
+    display: block;
+    height: var(--thumb);
+    border-radius: inherit;
+    background: white;
+    transform: translateY(calc(var(--progress, 0) * (80dvh - var(--thumb))));
+    transition: transform 120ms ease-out;
+  }
 }
 main {
   overflow: clip;
@@ -838,6 +890,37 @@ h2 span,
   margin-left: auto;
   margin-right: 6%;
 }
+section.closing {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: clamp(520px, 88svh, 1100px);
+  text-align: center;
+  isolation: isolate;
+  overflow: clip;
+}
+.closing h2 {
+  font-size: min(7vw, 132px);
+  line-height: 1;
+  max-width: 8.4em;
+  text-wrap: balance;
+  letter-spacing: -0.065em;
+}
+.closingArt {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  .closing h2 {
+    font-size: 9.2vw;
+    max-width: 7em;
+  }
+  section.closing {
+    min-height: clamp(490px, 78svh, 750px);
+  }
+}
 @media (max-width: 950px) {
   .hero h1 {
     font-size: 8.75vw;
@@ -950,7 +1033,7 @@ h2 span,
   }
 }
 .fluid,
-.curtain,
+.routeSky,
 .intro {
   position: fixed;
   inset: 0;
@@ -969,22 +1052,34 @@ h2 span,
 .fluid[data-simulation] {
   display: block;
 }
-.curtain {
+.routeSky {
   display: none;
-  z-index: 16;
   overflow: hidden;
 }
-.curtain[data-busy='true'] {
-  display: flex;
+.routeSky[data-busy] {
+  display: block;
 }
-.curtain i {
-  width: 20.2%;
-  margin-right: -0.2%;
-  background: #16171b;
-  will-change: transform;
+.routeSky[data-busy]::after {
+  content: '';
+  background: var(--paper);
+  position: absolute;
+  inset: 15%;
+  border-radius: 22px;
 }
-.curtain i:nth-child(4) {
-  background: var(--accent);
+.routeSky[data-busy] + .pageViewport {
+  position: relative;
+  background: var(--paper);
+  pointer-events: none;
+}
+.routeSky[data-busy] + .pageViewport > * {
+  opacity: var(--content-alpha, 1);
+  pointer-events: none;
+}
+.routeSky[data-committing] + .pageViewport {
+  opacity: 0;
+}
+#top:has(.routeSky[data-busy]) :is(.fluid, .scrollIndicator) {
+  visibility: hidden;
 }
 .intro {
   touch-action: none;
@@ -1007,10 +1102,13 @@ h2 span,
   inset: 0;
   overflow: hidden;
 }
+.routeSky,
 .introSky {
-  background: radial-gradient(ellipse at 12% 20%, #38393d, transparent 52%),
+  background:
+    radial-gradient(ellipse at 12% 20%, #38393d, transparent 52%),
     radial-gradient(ellipse at 88% 84%, #303135, transparent 48%), #08090b;
 }
+.routeSky canvas,
 .introSky canvas {
   width: 100%;
   height: 100%;
@@ -1034,6 +1132,11 @@ h2 span,
   mix-blend-mode: lighten;
   pointer-events: none;
   user-select: none;
+}
+/* Darken the ink against its near-black base without touching the shared
+   wave samples, the surround, the intro or the foreground punctuation. */
+main .waveInk {
+  opacity: 0.8;
 }
 /* The greeting scales to 70%. Extend the opaque backdrop beyond the
    fractional compositor edge without altering the text's line box. */

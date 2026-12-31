@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { TransitionLink as Link } from './TransitionLink'
 import { useRouter } from 'next/router'
 import { useEffect, useRef, useState } from 'react'
 import { asset, profile } from '@/content'
@@ -50,12 +50,6 @@ export function Resume() {
 export function Navigation() {
   const { pathname } = useRouter()
   const [open, toggle] = useState(false)
-  useEffect(() => {
-    const scroll = () => header.current?.classList.toggle('scrolled', window.scrollY > 25)
-    scroll()
-    window.addEventListener('scroll', scroll, { passive: true })
-    return () => window.removeEventListener('scroll', scroll)
-  }, [open])
   const menuButton = useRef<HTMLButtonElement>(null)
   const header = useRef<HTMLElement>(null)
   useEffect(() => {

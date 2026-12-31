@@ -12,6 +12,7 @@ const home = [
   profile.education,
   ...profile.experience.map((j) => j.role),
   'Career focus',
+  "Let's turn good ideas into working software.",
 ]
 const routes = [
   { path: './', names: home },

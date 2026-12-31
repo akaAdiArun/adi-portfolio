@@ -42,15 +42,15 @@ export default function App({ Component, pageProps, router }: AppProps) {
         <a className="skip" href="#main">
           Skip to content
         </a>
-        <Navigation />
         <Fluid />
+        <Motion pageKey={pageKey} />
         <PageTransitions>
-          <Motion pageKey={pageKey} />
+          <Navigation />
           <main id="main" tabIndex={-1} key={pageKey}>
             <Component {...pageProps} />
           </main>
+          <Footer />
         </PageTransitions>
-        <Footer />
       </div>
     </div>
   )

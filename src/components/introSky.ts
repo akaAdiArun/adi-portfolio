@@ -187,7 +187,7 @@ export function installAtmosphere() {
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       const target = targets.get(entry.target as HTMLElement)
-      if (!target) continue
+      if (!target || !target.host.isConnected) continue
       if (entry.isIntersecting) {
         visible.add(target)
         target.host.append(target.layer)
@@ -197,12 +197,26 @@ export function installAtmosphere() {
     }
     sync()
   })
-  for (const host of document.querySelectorAll<HTMLElement>('[data-wave-ink], [data-wave-sky]')) {
-    const target = aperture(host)
-    if (!target || (target.intro && !initializing())) continue
-    targets.set(host, target)
-    observer.observe(host)
+  // Keep the GL program, surround and footer alive through page commits.
+  function refreshTargets() {
+    for (const [host, target] of targets) {
+      if (host.isConnected) continue
+      observer.unobserve(host)
+      visible.delete(target)
+      targets.delete(host)
+      target.detach()
+    }
+    for (const host of document.querySelectorAll<HTMLElement>('[data-wave-ink], [data-wave-sky]')) {
+      if (targets.has(host)) continue
+      const target = aperture(host)
+      if (!target || (target.intro && !initializing())) continue
+      targets.set(host, target)
+      observer.observe(host)
+    }
+    sync()
   }
+  refreshTargets()
+  window.addEventListener('page-apertures', refreshTargets)
   function revealed() {
     for (const [host, target] of targets) {
       if (!target.intro) continue
@@ -219,6 +233,7 @@ export function installAtmosphere() {
   return () => {
     cancelAnimationFrame(frame)
     observer.disconnect()
+    window.removeEventListener('page-apertures', refreshTargets)
     window.removeEventListener('intro-end', revealed)
     document.removeEventListener('visibilitychange', sync)
     for (const target of visible) target.detach()

@@ -103,7 +103,7 @@ test('smooth anchors, reversible menu, section reveals and case transitions', as
   await expect(page.locator('#work h2')).toHaveCSS('opacity', '1')
   await expect(page.locator('html')).toHaveClass(/lenis/)
   await page.locator('.project').first().click()
-  await expect(page.locator('.curtain')).toHaveAttribute('data-busy', 'true')
+  await expect(page.locator('.routeSky')).toHaveAttribute('data-busy', 'true')
   await expect(page).toHaveURL(/matchline\/$/)
   await uncovered(page)
   await page.locator('.next').click()
@@ -242,10 +242,10 @@ async function particlesLinks(page: Page) {
 }
 
 async function uncovered(page: Page) {
-  await expect(page.locator('.curtain')).not.toHaveAttribute('data-busy', 'true')
+  await expect(page.locator('.routeSky')).not.toHaveAttribute('data-busy', 'true')
   await expect
     .poll(() =>
-      page.locator('.curtain i').evaluateAll(
+      page.locator('.routeSky, .routeSky canvas').evaluateAll(
         (panels) =>
           panels.filter((el) => {
             const rect = el.getBoundingClientRect()
@@ -260,7 +260,12 @@ async function uncovered(page: Page) {
       ),
     )
     .toBe(0)
-  await expect(page.locator('.curtain')).toBeHidden()
+  await expect(page.locator('.routeSky')).toBeHidden()
+  const viewport = page.locator('.pageViewport')
+  await expect(viewport).toHaveCSS('transform', 'none')
+  await expect(viewport).toHaveCSS('clip-path', 'none')
+  await expect(viewport).toHaveCSS('opacity', '1')
+  await expect(viewport).toHaveCSS('pointer-events', 'auto')
 }
 
 async function studyVisible(page: Page, index: number, screenshot?: string) {
@@ -275,7 +280,7 @@ async function studyVisible(page: Page, index: number, screenshot?: string) {
   if (!screenshot) return
   await expect(heading).toBeInViewport()
   await expect(heading.locator('.waveInk')).toBeVisible()
-  // Check real pixels over the title. An opaque curtain with pointer-events:none
+  // Check real pixels over the title. An opaque overlay with pointer-events:none
   // can pass hit testing, DOM visibility, and URL assertions simultaneously.
   const png = await page.screenshot({ path: test.info().outputPath(screenshot + '.png') })
   const box = await heading.boundingBox()
@@ -309,7 +314,7 @@ for (const [i, project] of projects.entries()) {
     const path = './projects/' + project.slug + '/'
     await expect(card).toHaveAttribute('href', '/adi-portfolio/projects/' + project.slug + '/')
     await card.click()
-    await expect(page.locator('.curtain')).toBeVisible()
+    await expect(page.locator('.routeSky')).toBeVisible()
     await expect(page.locator('.intro')).toBeHidden()
     await studyVisible(page, i, project.slug + '-card')
     await expect(page.locator('html')).toHaveClass(/lenis/)
@@ -347,7 +352,7 @@ for (const [i, project] of projects.entries()) {
   })
 }
 
-test('rapid clicks and a history interruption cannot strand or restart the curtain', async ({ page }) => {
+test('rapid clicks and a history interruption cannot strand or restart the transition', async ({ page }) => {
   await page.goto('./projects/matchline/')
   await expect(page.locator('.intro')).toBeHidden()
   await page.locator('.next').evaluate((el: HTMLAnchorElement) => {
@@ -357,7 +362,7 @@ test('rapid clicks and a history interruption cannot strand or restart the curta
   })
   await studyVisible(page, 1, 'repeated')
   await page.locator('.next').click()
-  await expect(page.locator('.curtain')).toBeVisible()
+  await expect(page.locator('.routeSky')).toBeVisible()
   await page.goBack()
   await studyVisible(page, 0)
   await page.waitForTimeout(1150)
@@ -366,7 +371,7 @@ test('rapid clicks and a history interruption cannot strand or restart the curta
   await studyVisible(page, 1)
   await page.locator('.next').click()
   await page.waitForURL(/rushboard\/$/)
-  await expect(page.locator('.curtain')).toBeVisible()
+  await expect(page.locator('.routeSky')).toBeVisible()
   await page.goBack()
   await studyVisible(page, 1)
   await page.locator('.next').click()
@@ -575,17 +580,21 @@ test('wave texture moves inside stationary type and pauses only with no visible 
   await expect(title.locator('.waveInk')).toHaveCount(2)
   await page.waitForTimeout(1100)
   const bounds = await title.boundingBox()
-  const shot = async () =>
-    sharp(await title.screenshot())
+  // Keep accent antialiasing constant even if the palette changes mid-capture.
+  // Leave the blend layer mounted in the mask to preserve font rasterization.
+  const shot = async (mask = false) =>
+    sharp(
+      await title.screenshot({
+        style:
+          '.copy h1 em{color:#164df6!important}' + (mask ? '.waveInk{filter:brightness(0)!important}' : ''),
+      }),
+    )
       .removeAlpha()
       .raw()
       .toBuffer()
   // Measure paper against the actual untextured glyph mask. Antialiased
   // edges can otherwise be mistaken for the white background.
-  const mask = await sharp(await title.screenshot({ style: '.waveInk{visibility:hidden!important}' }))
-    .removeAlpha()
-    .raw()
-    .toBuffer()
+  const mask = await shot(true)
   const a = await shot()
   await page.waitForTimeout(1250)
   const b = await shot()
@@ -730,7 +739,7 @@ test('peripheral pane folds, occupancy, pause, offscreen and reduced motion', as
   expect(await state()).toEqual(resting)
 })
 
-test('cancelled pushes release all panels and allow retries', async ({ page }) => {
+test('cancelled pushes release the viewport and allow retries', async ({ page }) => {
   await page.goto('./projects/matchline/')
   await expect(page.locator('.intro')).toBeHidden()
   await expect(page.locator('html')).toHaveClass(/lenis/)
@@ -748,7 +757,7 @@ test('cancelled pushes release all panels and allow retries', async ({ page }) =
   })
   for (let i = 0; i < 2; i++) {
     await page.locator('.next').click()
-    await expect(page.locator('.curtain')).toBeVisible()
+    await expect(page.locator('.routeSky')).toBeVisible()
     await uncovered(page)
     await expect(page).toHaveURL(/matchline\/$/)
   }
@@ -865,7 +874,7 @@ for (const home of ['./', './#work']) {
       await page.clock.resume()
       expect(clicked - before).toBeGreaterThan(0)
       expect(clicked - before).toBeLessThan(260)
-      await expect(page.locator('.curtain')).toBeVisible()
+      await expect(page.locator('.routeSky')).toBeVisible()
       // Hold a cold request beyond the entrance deadline. An in-flight push must survive it.
       if (lateLoad) await page.waitForTimeout(1750)
       expect(fetched).toBe(false)
@@ -916,7 +925,7 @@ test('shared palette cycles on the live scene and fluid without replacing either
       return [
         value('.copy em', 'color'),
         value('.available i', 'background-color'),
-        value('.curtain i:nth-child(4)', 'background-color'),
+        value('.eyebrow i', 'background-color'),
         value('#work h2 span', 'color'),
       ]
     })

@@ -39,12 +39,49 @@ export function alignHomeReload() {
   ScrollTrigger.update()
 }
 
-export function installScroll() {
+// Lenis publishes wheel and native scrolls. Read the real position after
+// restoration too, even when the destination doesn't emit a scroll event.
+function trackProgress(scroll: Lenis) {
+  const indicator = document.querySelector<HTMLElement>('.scrollIndicator')!
+  let timer = 0
+  let y = scroll.actualScroll
+  function update() {
+    const actual = scroll.actualScroll
+    const progress = scroll.limit > 0 ? gsap.utils.clamp(0, 1, actual / scroll.limit) : 0
+    indicator.style.setProperty('--progress', String(progress))
+    if (actual === y) return
+    y = actual
+    indicator.classList.add('moving')
+    clearTimeout(timer)
+    timer = window.setTimeout(() => indicator.classList.remove('moving'), 900)
+  }
+  function measure() {
+    scroll.dimensions.resize()
+    update()
+  }
+  const off = scroll.on('scroll', update)
+  const resize = new ResizeObserver(measure)
+  resize.observe(document.body)
+  window.addEventListener('resize', measure)
+  Router.events.on('routeChangeComplete', measure)
+  update()
+  return () => {
+    off()
+    resize.disconnect()
+    clearTimeout(timer)
+    indicator.classList.remove('moving')
+    window.removeEventListener('resize', measure)
+    Router.events.off('routeChangeComplete', measure)
+  }
+}
+
+export function installScroll(traverse: (href: string) => boolean, cancel: () => void) {
   trace = new URLSearchParams(location.search).has('traceScroll')
   const media = gsap.matchMedia()
   media.add('(prefers-reduced-motion: no-preference)', () => {
     const scroll = new Lenis({ lerp: 0.115, smoothWheel: true, anchors: false })
     lenis = scroll
+    const untrack = trackProgress(scroll)
     if (locked) scroll.lock()
     const frame = (time: number) => scroll.raf(time * 1000)
     const unsubscribe = scroll.on('scroll', ScrollTrigger.update)
@@ -57,19 +94,32 @@ export function installScroll() {
       const target = document.getElementById(hash.slice(1))
       if (!target) return
       event.preventDefault()
-      if (location.hash !== hash) {
-        // Keep Next's history keys and URL in sync for Back and Forward.
-        void Router.push(Router.asPath.split('#')[0] + hash, undefined, { scroll: false })
-      }
+      const source = history.state?.key
+      const origin = scrollY
       target.setAttribute('tabindex', '-1')
       target.focus({ preventScroll: true })
-      scroll.scrollTo(target, { duration: 1.05, easing: (t) => 1 - (1 - t) ** 4 })
+      // Keyboard scrolling or a viewport resize may have moved the document
+      // since Lenis last sampled it. Anchor offsets use animatedScroll.
+      scroll.reset()
+      scroll.scrollTo(target, {
+        duration: 1.05,
+        easing: (t) => 1 - (1 - t) ** 4,
+        onComplete() {
+          // Pages Router queues scrollIntoView even for scroll:false. Write
+          // the hash only once that native jump will land where Lenis stopped.
+          if (location.hash === hash || history.state?.key !== source || !target.isConnected) return
+          void Router.push(Router.asPath.split('#')[0] + hash, undefined, { scroll: false }).then((ok) => {
+            if (ok && source) positions.set(source, origin)
+          })
+        },
+      })
     }
     document.addEventListener('click', anchor)
 
     return () => {
       document.removeEventListener('click', anchor)
       gsap.ticker.remove(frame)
+      untrack()
       unsubscribe()
       scroll.destroy()
       lenis = undefined
@@ -91,13 +141,18 @@ export function installScroll() {
   // A cached page may commit before a separate window popstate listener
   // runs. Capture the source inside the router's own traversal callback.
   function pop() {
+    cancel()
     delete document.documentElement.dataset.homeReload
     window.clearTimeout(deferred)
     save()
     restoring = history.state?.key
     lenis?.reset()
     traceNavigation('pop')
-    return true
+    // The browser has already selected the history entry. Only cross-page
+    // traversals defer the render, and they must replace, never push.
+    const path = location.pathname.slice(Router.basePath.length) || '/'
+    if (path.replace(/\/$/, '') === Router.asPath.split(/[?#]/)[0].replace(/\/$/, '')) return true
+    return !traverse(path + location.search + location.hash)
   }
   function start(url: string) {
     window.clearTimeout(deferred)
@@ -109,7 +164,7 @@ export function installScroll() {
     key = history.state?.key
     const y = restoring && restoring === key ? positions.get(key) : undefined
     restoring = undefined
-    // Ordinary in-page links already have a smooth scroll in flight.
+    // Ordinary in-page links have already reached their target.
     if (!hashOnly || y !== undefined) {
       const target = document.getElementById(location.hash.slice(1))
       lenis?.reset()
