@@ -19,27 +19,24 @@ export function Motion({ pageKey }: { pageKey: string }) {
       const closing = document.querySelector<HTMLElement>('.closing h2')
       if (closing) {
         gsap.from(closing, {
-          y: 32,
+          y: 15,
           opacity: 0,
-          duration: 0.85,
+          duration: 0.68,
           ease: 'power3.out',
           clearProps: 'transform,opacity',
           scrollTrigger: { trigger: closing, start: 'top bottom', once: true },
         })
       }
       document.querySelectorAll<HTMLElement>('[data-assemble]').forEach((title) => {
-        const words = title.querySelectorAll('.word')
-        // Bring neighboring words together over a short, bounded stagger.
-        // Preserve the text layout and the stationary ink aperture.
-        gsap.from(words, {
-          x: (i) => (words.length === 1 ? 0 : (i % 2 ? 1 : -1) * 14),
-          yPercent: (i) => 32 + (i % 3) * 6,
-          rotationX: -26,
-          transformPerspective: 620,
+        // Let the biography read as a single block. Short titles have
+        // just a trace of separation between words, all on the same axis.
+        const bio = title.classList.contains('bio')
+        gsap.from(bio ? title : title.querySelectorAll('.word'), {
+          y: 10,
           opacity: 0,
-          duration: 0.82,
-          stagger: Math.min(0.095, 0.48 / words.length),
-          ease: 'power3.out',
+          duration: 0.58,
+          stagger: bio ? 0 : 0.04,
+          ease: 'power2.out',
           clearProps: 'transform,opacity',
           scrollTrigger: { trigger: title, start: 'top 93%', once: true },
         })
@@ -48,7 +45,7 @@ export function Motion({ pageKey }: { pageKey: string }) {
         if (el.matches('.chapter')) {
           gsap.from(el, {
             opacity: 0,
-            y: 24,
+            y: 12,
             ease: 'power2.out',
             scrollTrigger: { trigger: el, start: 'top 98%', end: 'top 76%', scrub: true },
           })
@@ -56,11 +53,12 @@ export function Motion({ pageKey }: { pageKey: string }) {
         }
         const nodes = el.hasAttribute('data-stagger') ? el.children : el
         gsap.from(nodes, {
-          y: 38,
+          y: 12,
           opacity: 0,
-          stagger: 0.07,
-          duration: 0.8,
-          ease: 'power3.out',
+          stagger: 0.045,
+          duration: 0.6,
+          ease: 'power2.out',
+          clearProps: 'transform,opacity',
           scrollTrigger: { trigger: el, start: 'top 95%', once: true },
         })
       })

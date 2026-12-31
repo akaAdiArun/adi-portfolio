@@ -1,8 +1,9 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
-import { entryMarks } from './entryMarks'
+import { observeScene } from './sceneReadiness'
 
-const Symbols = dynamic(() => import('./Symbols'), { ssr: false })
+const loadSymbols = () => import('./Symbols')
+const Symbols = dynamic(loadSymbols, { ssr: false })
 
 // Keep the real, selectable heading available on a failed chunk or GPU outage.
 class Artwork extends Component<{ children: ReactNode }> {
@@ -22,6 +23,15 @@ export function Closing() {
   useEffect(() => {
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     const section = host.current!
+    // Fetch the small artwork chunk once the hero has drawn. It shares
+    // Three and Rapier with the hero and never gates the introduction.
+    const preload = new AbortController()
+    observeScene((step) => {
+      if (step === 'frame' && !motion.matches && !document.hidden) {
+        // A failed speculative request can be retried when the scene mounts.
+        void loadSymbols().catch(() => {})
+      }
+    }, preload.signal)
     let near = false
     let visible = false
     let supported: boolean | undefined
@@ -43,7 +53,7 @@ export function Closing() {
         mount(supported)
       }
     }
-    // Prepare once within a viewport on either approach. Retain the sleeping
+    // Prepare on approach in either direction. Retain the sleeping
     // world on exit so a reversal can resume without rebuilding its resources.
     let preparation: IntersectionObserver
     function observeApproach() {
@@ -53,7 +63,7 @@ export function Closing() {
           near = entries[entries.length - 1].isIntersecting
           sync()
         },
-        { rootMargin: window.innerHeight + 'px 0px' },
+        { rootMargin: Math.ceil(1.5 * window.innerHeight) + 'px 0px' },
       )
       preparation.observe(section)
     }
@@ -71,6 +81,7 @@ export function Closing() {
     motion.addEventListener('change', sync)
     document.addEventListener('visibilitychange', sync)
     return () => {
+      preload.abort()
       preparation.disconnect()
       observer.disconnect()
       window.removeEventListener('resize', observeApproach)
@@ -85,11 +96,6 @@ export function Closing() {
         Let&apos;s turn good ideas into working software<span>.</span>
       </h2>
       <div className="closingArt" aria-hidden="true" data-active={active}>
-        {entryMarks.map(({ title, path }) => (
-          <svg className="entryMark" key={title} viewBox="-9 -9 42 42">
-            <path d={path} />
-          </svg>
-        ))}
         {mounted && (
           <Artwork>
             <Symbols active={active} />

@@ -53,7 +53,7 @@ void main(){
     // A pressure impulse follows the live tip. The thinner swept segment
     // only bridges pointer samples, so fast motion never breaks into dots.
     float fast=smoothstep(5.,21.,speed/cellsPerPixel);
-    float radius=max(.81,cellsPerPixel*mix(3.1,3.5,fast));
+    float radius=max(.72,cellsPerPixel*mix(2.75,3.1,fast));
     float falloff=dot(d,d)/(radius*radius);
     vec2 axis=dir/max(.01,length(dir));
     vec2 tip=uv/px-b;
@@ -65,6 +65,8 @@ void main(){
     // Incoming cross-flow bends the new deposit around a turn.
     float crossFlow=dot(adv.xy,normal);
     float across=dot(tip,normal)-clamp(crossFlow,-1.5,1.5)*.55;
+    // Narrow only across the stroke. Keep the tip's reach and decay time.
+    across/=.78;
     float head=(across*across+axial*axial)/(size*size);
     float movement=smoothstep(0.,.8,speed);
     float amount=movement*(mix(.48,.73,fast)*exp(-falloff)+mix(.68,.43,fast)*exp(-head)*(1.-.82*trail));

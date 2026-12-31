@@ -134,7 +134,7 @@ function Toss({ active }: { active: boolean }) {
     const side = Math.sign(nearest.translation().x)
     nearest.setTranslation({ x: side * width * 0.405, y: edge * (5 - radius), z: 0 }, true)
     nearest.setRotation(new T.Quaternion().setFromEuler(new T.Euler(-0.24, side * 0.33, side * 0.18)), true)
-    nearest.setLinvel({ x: 0, y: edge === 1 ? 0.18 : 3.2, z: 0 }, true)
+    nearest.setLinvel({ x: side * width * 0.06, y: edge === 1 ? -1.1 : 3.2, z: 0 }, true)
   }
   useEffect(() => {
     if (!active) return
@@ -219,12 +219,12 @@ function Toss({ active }: { active: boolean }) {
               side * (0.403 + 0.012 * (i % 4)) * width,
               // Start one face just inside either edge of the crop. The
               // remaining bodies arrive at different points on their arcs.
-              [1.25, -1.7, -3.3, 2.9, 5 - 1.08 * r, -5 + 1.08 * r, -1][i],
+              [1.25, -1.7, -3.3, 4.35 - r, 5 - 1.08 * r, -5 + 1.08 * r, -1][i],
               0,
             ]}
-            linearVelocity={[0, [3.1, 5, -3.1, -0.3, 0.18, 3.2, 4][i], 0]}
+            linearVelocity={[i === 4 ? -0.06 * width : 0, [3.1, 5, -3.1, -0.4, -1.1, 3.2, 4][i], 0]}
             rotation={[-0.24, side * 0.33, side * (0.38 - i * 0.12)]}
-            angularVelocity={[0.07, side * 0.12, side * 0.23]}
+            angularVelocity={[0.07, side * (i === 4 ? 0.54 : 0.12), side * 0.23]}
             enabledTranslations={[true, true, false]}
             angularDamping={0.18}
             restitution={0.68}
@@ -241,6 +241,9 @@ function Toss({ active }: { active: boolean }) {
 export default function Symbols({ active }: { active: boolean }) {
   return (
     <Canvas
+      // Scroll debounce otherwise defers the first size measurement until
+      // Lenis settles. Pointer interaction already reads live canvas bounds.
+      resize={{ scroll: false, debounce: 0 }}
       frameloop={active ? 'always' : 'demand'}
       dpr={[1, 1.5]}
       flat

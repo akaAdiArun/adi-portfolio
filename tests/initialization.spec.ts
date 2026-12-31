@@ -16,9 +16,10 @@ test.beforeEach(async ({ page }) => {
       const intro = document.querySelector<HTMLElement>('.intro')
       if (!intro) return
       const phase = intro.hidden ? 'hidden' : intro.dataset.phase
-      if (phase && phase !== phases.at(-1)) {
-        phases.push(phase === 'loaded' ? intro.querySelector('.number')!.textContent! : phase)
-      }
+      // Loading a chunk can mutate the document during the 100% frame.
+      // Compare the displayed milestone with the same value we record.
+      const milestone = phase === 'loaded' ? intro.querySelector('.number')!.textContent : phase
+      if (milestone && milestone !== phases.at(-1)) phases.push(milestone)
     }
     new MutationObserver(record).observe(document, {
       childList: true,

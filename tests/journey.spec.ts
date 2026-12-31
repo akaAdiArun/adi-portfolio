@@ -158,10 +158,21 @@ for (const width of [1280, 390]) {
           scrollBy({ top: el.getBoundingClientRect().top - y, behavior: 'instant' })
         }, top)
       await expect(art.locator('canvas')).toHaveCount(0)
-      await place(height * 1.6)
-      await expect(art.locator('canvas[data-painted]')).toHaveCount(1)
+      await expect(art.locator('svg, img')).toHaveCount(0)
+      // Keep scrolling while the canvas mounts. A debounced first measurement
+      // used to postpone the first mesh draw until smooth scrolling ended.
+      await place(height * 2.1)
+      const prepared = await art.evaluate(async (el) => {
+        const start = performance.now()
+        while (performance.now() - start < 5000 && el.getBoundingClientRect().top > innerHeight) {
+          scrollBy({ top: 1, behavior: 'instant' })
+          await new Promise(requestAnimationFrame)
+          if (el.querySelector('canvas[data-painted]')) return true
+        }
+        return false
+      })
+      expect(prepared).toBe(true)
       await expect(art).toHaveAttribute('data-active', 'false')
-      await expect(art.locator('.entryMark').first()).toBeHidden()
 
       // Both side strips are clear of navigation, text, and the footer. Two
       // screenshots must contain real ink and show the moving medallions.
