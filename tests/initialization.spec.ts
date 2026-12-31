@@ -103,29 +103,71 @@ test('full phase order across warm reloads and cache-bypassing Chrome reloads', 
   }
 })
 
-for (const path of ['./?entry=1#work', './projects/particles/']) {
-  test('deep entry and refresh keep their destination ' + path, async ({ page }) => {
-    await page.goto(path)
-    for (let i = 0; i < 2; i++) {
-      if (i) await page.reload()
+test('direct project loads and refreshes keep their destination', async ({ page }) => {
+  await page.goto('./projects/particles/')
+  for (let i = 0; i < 2; i++) {
+    if (i) await page.reload()
+    await completed(page)
+    await expect(page.locator('.intro')).toHaveAttribute('data-readiness', 'document')
+    await expect(page.locator('article h1')).toBeInViewport()
+    await expect(page.locator('.field')).toHaveCount(0)
+    await expect(page.locator('.study .pill.blue')).toHaveAttribute(
+      'href',
+      'https://particles-club.pages.dev/',
+    )
+  }
+  await page.mouse.wheel(0, 375)
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(220)
+})
+
+for (const section of ['work', 'skills', 'contact', '']) {
+  test(
+    'homepage reload reveals the hero from ' + (section || 'a wheel scroll'),
+    async ({ page, baseURL }) => {
+      await page.addInitScript(() => {
+        const positions: number[] = []
+        Object.assign(window, { positions })
+        new MutationObserver(() => {
+          if (document.documentElement.classList.contains('revealing')) positions.push(scrollY)
+        }).observe(document.documentElement ?? document, {
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['class'],
+        })
+        window.addEventListener('scroll', () => {
+          if (document.documentElement.classList.contains('revealing')) positions.push(scrollY)
+        })
+      })
+      const home = new URL('?entry=1', baseURL).href
+      await page.goto(home + (section ? '#' + section : ''))
       await completed(page)
-      await expect(page.locator('.intro')).toHaveAttribute('data-readiness', 'document')
-      if (path.includes('#work')) {
-        await expect(page.locator('#work h2')).toBeInViewport()
-        await expect(page).toHaveURL(/#work$/)
+      if (section) {
+        await expect(page).toHaveURL(home + '#' + section)
+        await expect(page.locator('#' + section + ' h2')).toBeInViewport()
       } else {
-        await expect(page.locator('article h1')).toBeInViewport()
-        await expect(page.locator('.field')).toHaveCount(0)
-        await expect(page.locator('.study .pill.blue')).toHaveAttribute(
-          'href',
-          'https://particles-club.pages.dev/',
-        )
+        await page.mouse.wheel(0, 1500)
       }
-    }
-    const y = await page.evaluate(() => scrollY)
-    await page.mouse.wheel(0, 375)
-    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(y + 220)
-  })
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(800)
+      const entries = await page.evaluate(() => history.length)
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      if (!section) {
+        // A late scroll while the intro still covers the page must not survive the reveal.
+        await expect(page.locator('.intro')).toHaveAttribute('data-phase', 'greeting')
+        await page.evaluate(() => window.scrollTo(0, 900))
+      }
+      await completed(page)
+      await expect(page).toHaveURL(home)
+      await expect(page.locator('.intro')).not.toHaveAttribute('data-readiness', 'document')
+      await expect(page.locator('.hero h1')).toBeInViewport()
+      await expect(page.locator('.field canvas')).toBeInViewport()
+      await page.waitForTimeout(450)
+      expect(await page.evaluate(() => history.length)).toBe(entries)
+      expect(await page.evaluate(() => Array.from(new Set(Reflect.get(window, 'positions'))))).toEqual([0])
+      expect(await page.evaluate(() => scrollY)).toBe(0)
+      await page.mouse.wheel(0, 375)
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(220)
+    },
+  )
 }
 
 test('a delayed physics module releases to the poster and still plays the entire reveal', async ({

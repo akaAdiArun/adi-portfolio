@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { alignHomeReload } from './scroll'
 import { observeScene } from './sceneReadiness'
 import { profile } from '@/content'
 import { gsap } from 'gsap'
@@ -15,7 +16,7 @@ export function Intro() {
   useEffect(() => {
     const el = root.current!
     const html = document.documentElement
-    if (!html.classList.contains('initializing')) return
+    if (!html.classList.contains('initializing')) return alignHomeReload()
     const reduce = matchMedia('(prefers-reduced-motion: reduce)')
     // Full document visits get one timeline. The persistent app keeps this
     // component mounted when the router exchanges pages beneath it.
@@ -112,6 +113,7 @@ export function Intro() {
       .to(select('.introMark'), { opacity: 0, duration: 0.22 }, '<')
       .call(
         () => {
+          alignHomeReload()
           phase('reveal')
           html.classList.add('revealing')
         },
@@ -133,6 +135,7 @@ export function Intro() {
     }
     function finish(reason: 'complete' | 'reduced' | 'pagehide' | 'stalled') {
       if (done) return
+      if (reason === 'stalled' || reason === 'reduced') alignHomeReload()
       clear()
       el.dataset.outcome = reason
       el.hidden = true

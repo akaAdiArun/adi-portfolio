@@ -26,6 +26,19 @@ export function holdScroll(hold: boolean) {
   else lenis?.unlock()
 }
 
+// Only the initial document can request this. A fresh section link or
+// history traversal while the intro is up should still win.
+export function alignHomeReload() {
+  const root = document.documentElement
+  if (!root.hasAttribute('data-home-reload')) return
+  delete root.dataset.homeReload
+  if (location.hash || Router.pathname !== '/') return
+  window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+  // Reset both the animated and target positions, cancelling any queued inertia.
+  lenis?.reset()
+  ScrollTrigger.update()
+}
+
 export function installScroll() {
   trace = new URLSearchParams(location.search).has('traceScroll')
   const media = gsap.matchMedia()
@@ -78,6 +91,7 @@ export function installScroll() {
   // A cached page may commit before a separate window popstate listener
   // runs. Capture the source inside the router's own traversal callback.
   function pop() {
+    delete document.documentElement.dataset.homeReload
     window.clearTimeout(deferred)
     save()
     restoring = history.state?.key
