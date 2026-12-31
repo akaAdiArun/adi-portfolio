@@ -4,6 +4,8 @@ import Router from 'next/router'
 import { gsap } from 'gsap'
 import { createContext, useContext, useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 
+const contraction = 0.6
+const expansion = 0.72
 const Navigation = createContext<(href: string) => boolean>(() => false)
 
 // The surround and viewport persist while Next replaces only the main content.
@@ -123,7 +125,7 @@ export function PageTransitions({ children }: { children: ReactNode }) {
       const finish = () => {
         if (current === run) reset()
       }
-      run.timer = window.setTimeout(finish, 1400)
+      run.timer = window.setTimeout(finish, expansion * 1000 + 860)
       // Let the router restore its history entry and measure the destination
       // at full scale. Bound image readiness independently of the route timeout.
       const image = viewport.querySelector<HTMLImageElement>('.study figure img, .still')
@@ -147,7 +149,7 @@ export function PageTransitions({ children }: { children: ReactNode }) {
         paint()
         run.tween = gsap.to(run, {
           amount: 0,
-          duration: 0.54,
+          duration: expansion,
           ease: 'power2.inOut',
           onUpdate: paint,
           onComplete: finish,
@@ -181,11 +183,11 @@ export function PageTransitions({ children }: { children: ReactNode }) {
       const skip = () => {
         void push(run, true)
       }
-      run.timer = window.setTimeout(skip, 950)
+      run.timer = window.setTimeout(skip, contraction * 1000 + 500)
       paint()
       run.tween = gsap.to(run, {
         amount: 1,
-        duration: 0.45,
+        duration: contraction,
         ease: 'power2.inOut',
         onUpdate: paint,
         onInterrupt: skip,

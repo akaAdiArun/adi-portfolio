@@ -86,7 +86,7 @@ export function Navigation() {
         {profile.available && (
           <span className="available">
             <i />
-            Available for work
+            <span>Available for work</span>
           </span>
         )}
         <a className="pill touch" href="#contact">
