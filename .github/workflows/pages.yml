@@ -13,6 +13,10 @@ permissions:
 
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -41,9 +45,12 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: npx playwright install --with-deps --no-shell chromium
-      - run: npm test
+      # One browser per runner prevents GPU tests competing for the same frames.
+      - run: npm test -- --fully-parallel --workers=1 --shard=${{ matrix.shard }}/4
       - run: node scripts/verify-export.mjs
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+      # All four shards must pass before deploy can use this single artifact.
+      - if: matrix.shard == 1
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: out
           include-hidden-files: true

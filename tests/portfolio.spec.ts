@@ -587,6 +587,7 @@ for (const home of ['./', './#work']) {
   for (const [index, project] of projects.entries()) {
     test(project.title + ' | cold wheel from ' + home, async ({ page }) => {
       await page.setViewportSize({ width: 1300, height: 827 })
+      await page.clock.install()
       // A fresh context per case. Hold both prefetch and route requests until
       // the click so neither the route chunk nor its JSON can be cached.
       let release!: () => void
@@ -622,11 +623,26 @@ for (const home of ['./', './#work']) {
       const x = bounds!.x + 95,
         y = Math.min(625, Math.max(180, bounds!.y + 180))
       await page.mouse.move(x, y)
-      const before = await page.evaluate(() => scrollY)
+      // Hold the ticker between wheel and click. Waiting for a remote round
+      // trip can otherwise let the full 260px finish on a busy renderer.
+      await freezeFrames(page)
+      await page.clock.runFor(48)
+      const before = await page.evaluate(() => {
+        Reflect.set(
+          window,
+          'wheelReceived',
+          new Promise<void>((resolve) => {
+            window.addEventListener('wheel', () => resolve(), { once: true })
+          }),
+        )
+        return scrollY
+      })
       await page.mouse.wheel(0, 260)
-      await page.waitForFunction((start) => scrollY > start, before)
+      await page.evaluate(() => Reflect.get(window, 'wheelReceived'))
+      await page.clock.runFor(48)
       await page.mouse.click(x, y)
       const clicked = await page.evaluate(() => scrollY)
+      await page.clock.resume()
       expect(clicked - before).toBeGreaterThan(0)
       expect(clicked - before).toBeLessThan(260)
       await expect(page.locator('.curtain')).toBeVisible()
