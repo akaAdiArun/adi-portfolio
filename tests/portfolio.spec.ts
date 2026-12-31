@@ -436,7 +436,74 @@ test('project type inverts through a fine neutral core with a colored fringe and
   }
 })
 
-test('independent pane folds, occupancy, pause, offscreen and reduced motion', async ({ page }) => {
+test.describe('visitor clock', () => {
+  test.use({ timezoneId: 'Asia/Kathmandu', reducedMotion: 'reduce', viewport: { width: 320, height: 720 } })
+
+  test('shows a fractional offset, ticks on the minute and keeps Victoria in the bio', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-01-15T16:14:20Z') })
+    await page.goto('./')
+    const clock = page.locator('.local')
+    await expect(clock).toHaveText(/GMT\+5:45\s*09:59\s*PM/)
+    await page.clock.fastForward(40000)
+    await expect(clock).toHaveText(/GMT\+5:45\s*10:00\s*PM/)
+    await expect(page.locator('#about .bio')).toContainText('Victoria, British Columbia')
+    await fits(page)
+  })
+})
+
+test('wave texture moves inside stationary type and pauses away from contact', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('./')
+  await expect(page.locator('.intro')).toBeHidden()
+  const title = page.locator('.copy h1')
+  await expect(title).toHaveAccessibleName('Adi Arunkumar.')
+  await expect(title.locator('.waveInk')).toHaveCount(2)
+  await page.waitForTimeout(1100)
+  const bounds = await title.boundingBox()
+  const shot = async () => sharp(await title.screenshot()).removeAlpha().raw().toBuffer()
+  const a = await shot()
+  await page.waitForTimeout(1250)
+  const b = await shot()
+  expect(await title.boundingBox()).toEqual(bounds)
+  let moving = 0
+  let paper = 0
+  for (let i = 0; i < a.length; i += 3) {
+    if (Math.abs(a[i] - b[i]) < 6) continue
+    if (a[i] < 95 && b[i] < 95) moving++
+    if (a[i] > 235 && a[i + 1] > 235 && a[i + 2] > 235) paper++
+  }
+  expect(moving).toBeGreaterThan(300)
+  expect(paper).toBe(0)
+
+  await page.locator('.touch').click()
+  const sky = page.locator('footer .waveSky')
+  await expect(sky).toBeInViewport()
+  await expect(page.locator('footer .email')).toHaveAttribute('href', /^mailto:/)
+  await sky.evaluate((canvas: HTMLCanvasElement) => {
+    const gl = canvas.getContext('webgl2')!
+    const draw = gl.drawArrays.bind(gl)
+    let frames = 0
+    gl.drawArrays = (...args) => {
+      canvas.dataset.frames = String(++frames)
+      draw(...args)
+    }
+  })
+  const frames = async () => Number(await sky.getAttribute('data-frames'))
+  await expect.poll(frames).toBeGreaterThan(5)
+  await page.waitForTimeout(1200)
+  await page.locator('#work').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }))
+  await expect(sky).not.toBeInViewport()
+  await page.waitForTimeout(300)
+  const paused = await frames()
+  await page.waitForTimeout(550)
+  expect(await frames()).toBe(paused)
+  await page.locator('footer').scrollIntoViewIfNeeded()
+  await expect.poll(frames).toBeGreaterThan(paused)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page.locator('.waveInk, .waveSky')).toHaveCount(0)
+})
+
+test('peripheral pane folds, occupancy, pause, offscreen and reduced motion', async ({ page }) => {
   await page.goto('./')
   await page.waitForSelector('[data-ready=true]')
   await page.waitForSelector('.intro', { state: 'hidden' })
@@ -455,22 +522,33 @@ test('independent pane folds, occupancy, pause, offscreen and reduced motion', a
     return { cells, coverage: count / cells.length }
   }
   const first = await capture('apertures-initial')
-  expect(first.coverage).toBeGreaterThan(0.2)
-  expect(first.coverage).toBeLessThan(0.65)
+  // Bright reflections also count as paper in the screenshot. Check exact
+  // opening areas below using the scale of each SVG rectangle.
+  expect(first.coverage).toBeGreaterThan(0.17)
+  expect(first.coverage).toBeLessThan(0.23)
   // Sample several staggered starts. Count actual changes, including a slide
   // ending and a different fold beginning within the same half second.
   let previous = await state()
-  const center = previous[12]
+  const middle = previous.slice(7, 14)
+  const visible = () =>
+    panes.evaluateAll(
+      (els) =>
+        els.reduce((area, el) => {
+          const m = new DOMMatrix(getComputedStyle(el).transform)
+          return area + m.a * m.d
+        }, 0) / els.length,
+    )
   let peak = 0
   for (let i = 0; i < 14; i++) {
     await page.waitForTimeout(500)
     const current = await state()
-    expect(current[12]).toBe(center)
+    expect(current.slice(7, 14)).toEqual(middle)
+    expect(await visible()).toBeCloseTo(17 / 21, 4)
     peak = Math.max(peak, current.filter((matrix, index) => matrix !== previous[index]).length)
     previous = current
   }
   expect(peak).toBeGreaterThan(0)
-  expect(peak).toBeLessThanOrEqual(3)
+  expect(peak).toBeLessThanOrEqual(2)
   const second = await capture('apertures-rearranged')
   let closed = 0,
     opened = 0
@@ -509,9 +587,11 @@ test('independent pane folds, occupancy, pause, offscreen and reduced motion', a
     )
     .toBe(true)
   await page.setViewportSize({ width: 390, height: 820 })
-  await expect(panes).toHaveCount(9)
+  await expect(panes).toHaveCount(12)
   const mobile = await state()
   await expect.poll(state).not.toEqual(mobile)
+  expect((await state()).slice(4, 8)).toEqual(mobile.slice(4, 8))
+  expect(await visible()).toBeCloseTo(10 / 12, 4)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(page.locator('.field canvas')).toHaveCount(0)
   await expect
@@ -698,7 +778,7 @@ test('shared palette cycles on the live scene and fluid without replacing either
   await page.goto('./')
   await page.waitForSelector('[data-ready=true]')
   await page.waitForSelector('.intro', { state: 'hidden' })
-  const canvases = await page.locator('canvas').elementHandles()
+  const canvases = await page.locator('.field canvas, canvas.fluid').elementHandles()
   expect(canvases).toHaveLength(3)
   const mark = await page.locator('.logo svg').evaluate((el) => el.outerHTML)
   const logo = await page.locator('.logo').evaluate((el) => getComputedStyle(el).color)

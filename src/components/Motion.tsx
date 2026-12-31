@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect } from 'react'
 import { gsap } from 'gsap'
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger'
 import { installScroll } from './scroll'
+import { installAtmosphere } from './introSky'
 
 export function Motion({ pageKey }: { pageKey: string }) {
   useEffect(() => {
@@ -13,6 +14,7 @@ export function Motion({ pageKey }: { pageKey: string }) {
     gsap.registerPlugin(ScrollTrigger)
     const motion = gsap.matchMedia()
     motion.add('(prefers-reduced-motion: no-preference)', () => {
+      const releaseAtmosphere = installAtmosphere()
       document.querySelectorAll<HTMLElement>('[data-reveal]').forEach((el) => {
         const nodes = el.hasAttribute('data-stagger') ? el.children : el
         gsap.from(nodes, {
@@ -55,6 +57,7 @@ export function Motion({ pageKey }: { pageKey: string }) {
       const refresh = () => ScrollTrigger.refresh()
       document.fonts.addEventListener('loadingdone', refresh)
       return () => {
+        releaseAtmosphere?.()
         document.fonts.removeEventListener('loadingdone', refresh)
       }
     })

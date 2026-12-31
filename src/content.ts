@@ -4,8 +4,6 @@ export const profile = {
   name: 'Adithyakrishna Arunkumar',
   preferred: 'Adi',
   surname: 'Arunkumar',
-  location: 'Victoria, BC',
-  timeZone: 'America/Vancouver',
   available: true,
   intro:
     'I build software for everyday workflows, from reviewing invoices to running a kitchen. I studied computer science and business at UVic.',

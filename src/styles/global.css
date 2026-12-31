@@ -309,10 +309,21 @@ h3 {
   max-width: 48em;
 }
 footer {
+  position: relative;
+  isolation: isolate;
   background: #151619;
   color: var(--paper);
   padding: 7vw 0 2.6vw;
   overflow: clip;
+}
+footer > .waveSky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.86;
 }
 footer h2 {
   font-size: clamp(70px, 11vw, 203px);
@@ -986,6 +997,33 @@ h2 span,
   height: 100%;
   display: block;
 }
+/* Lighten replaces the dark ink with the wave field. The paper is brighter
+   than every sample, and punctuation sits above the isolated blend. */
+:is(.introType b, .number, .hero h1 > *, .copy p):has(> .waveInk) {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--paper);
+  color: #08090b;
+}
+.copy p:has(> .waveInk) {
+  color: #242528;
+}
+.waveInk {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* Keep the texture inside the opaque backing at fractional GSAP scales. */
+  clip-path: inset(2px);
+  mix-blend-mode: lighten;
+  pointer-events: none;
+}
+.greeting em,
+.hero h1 em,
+.number sup {
+  position: relative;
+  z-index: 1;
+}
 .introFrame {
   background: var(--paper);
   display: grid;
@@ -1014,6 +1052,7 @@ h2 span,
 }
 .greeting {
   font-size: min(12vw, 21svh);
+  padding-inline: 0.05em;
 }
 .introType b {
   display: inline-block;

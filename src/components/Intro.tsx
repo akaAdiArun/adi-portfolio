@@ -4,7 +4,6 @@ import { observeScene } from './sceneReadiness'
 import { profile } from '@/content'
 import { gsap } from 'gsap'
 import { Monogram } from './Structure'
-import { introSky } from './introSky'
 
 // The weights describe initialization work, not estimated transfer bytes.
 const weights = { mounted: 12, font: 15, poster: 20, modules: 23, physics: 15, frame: 15, page: 0 }
@@ -95,14 +94,7 @@ export function Intro() {
         { y: 0, yPercent: 0, ease: 'power4.out', duration: 0.66, stagger: 0.08 },
         '-=.16',
       )
-      .call(
-        () => {
-          phase('frame')
-          introSky(sky, signal)
-        },
-        [],
-        '+=.26',
-      )
+      .call(() => phase('frame'), [], '+=.26')
       .to(aperture, {
         amount: 1,
         onUpdate: frame,

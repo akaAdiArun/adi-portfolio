@@ -4,12 +4,7 @@ import dynamic from 'next/dynamic'
 import { profile, asset } from '@/content'
 import { reportScene } from './sceneReadiness'
 import { Arrow } from './Structure'
-import { animatePanes } from './panes'
-
-// Keep the main ring and the top-right sphere in view at first paint.
-// Array order also sets the stagger, alternating across the composition.
-const wideCells = [2, 18, 7, 5, 15, 13, 3, 9, 20, 1, 11, 14, 10, 6, 12]
-const compactCells = [1, 8, 6, 0, 7, 10, 3, 5, 4]
+import { animatePanes, compactWindows, wideWindows } from './panes'
 
 const Scene = dynamic(
   () =>
@@ -34,17 +29,33 @@ class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
 }
 
 function LocalTime() {
-  const [time, set] = useState('')
+  const [clock, setClock] = useState({ time: '', zone: '' })
   useEffect(() => {
-    const fmt = new Intl.DateTimeFormat('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: profile.timeZone,
-    })
-    const tick = () => set(fmt.format(new Date()))
+    let timer: number
+    function tick() {
+      window.clearTimeout(timer)
+      const now = new Date()
+      // Leaving timeZone unset uses the browser's current zone, including DST.
+      const parts = new Intl.DateTimeFormat('en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      }).formatToParts(now)
+      const zone = parts.find((part) => part.type === 'timeZoneName')?.value
+      const time = parts
+        .filter((part) => part.type !== 'timeZoneName')
+        .map((part) => part.value)
+        .join('')
+        .trim()
+      setClock({ time, zone: zone || 'Local time' })
+      timer = window.setTimeout(tick, 60000 - (now.getTime() % 60000))
+    }
     tick()
-    const id = setInterval(tick, 10000)
-    return () => clearInterval(id)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
   }, [])
   return (
     <div className="local">
@@ -61,9 +72,8 @@ function LocalTime() {
         <ellipse cx="12" cy="12" rx="4.6" ry="10" />
         <path d="M2 12h20M4 6.5Q12 10 20 6.5M4 17.5Q12 14 20 17.5" />
       </svg>
-      {profile.location}
-      <b />
-      {time}
+      {clock.zone} <b />
+      {clock.time}
     </div>
   )
 }
@@ -111,18 +121,18 @@ export default function Hero() {
     media.addEventListener('change', adapt)
     return () => media.removeEventListener('change', adapt)
   }, [])
-  const cells = compact ? compactCells : wideCells
-  const columns = compact ? 4 : 7
+  const windows = compact ? compactWindows : wideWindows
+  const { columns, initial } = windows
   const panes = useRef<ReturnType<typeof animatePanes> | null>(null)
   useEffect(() => {
     if (!live || !mask.current) return
-    const controller = animatePanes(mask.current, columns, cells)
+    const controller = animatePanes(mask.current, windows)
     panes.current = controller
     return () => {
       controller.dispose()
       panes.current = null
     }
-  }, [live, columns, cells])
+  }, [live, windows])
   useEffect(() => {
     panes.current?.setPlaying(active)
   }, [active, columns])
@@ -188,16 +198,8 @@ export default function Hero() {
             >
               <rect width={columns * 100} height="300" fill="white" />
               <g ref={mask} fill="black">
-                {cells.map((n) => (
-                  <rect
-                    key={columns + '-' + n}
-                    width="100"
-                    height="100"
-                    style={{
-                      transform:
-                        'translate(' + 100 * (n % columns) + '%,' + 100 * Math.floor(n / columns) + '%)',
-                    }}
-                  />
+                {initial.map((transform, index) => (
+                  <rect key={columns + '-' + index} width="100" height="100" style={{ transform }} />
                 ))}
               </g>
             </mask>
