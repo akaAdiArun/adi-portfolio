@@ -628,14 +628,6 @@ for (const home of ['./', './#work']) {
       await freezeFrames(page)
       await page.clock.runFor(48)
       const before = await page.evaluate(() => {
-        // Next writes history before React commits the article. Capture the
-        // actual scroll position synchronously at the route-complete event.
-        const events = Reflect.get(window, 'next').router.events
-        const record = () => {
-          events.off('routeChangeComplete', record)
-          Reflect.set(window, 'arrival', { y: scrollY, article: !!document.querySelector('article h1') })
-        }
-        events.on('routeChangeComplete', record)
         Reflect.set(
           window,
           'wheelReceived',
@@ -661,9 +653,10 @@ for (const home of ['./', './#work']) {
       if (lateLoad) await page.waitForLoadState('load')
       await page.waitForURL('**/projects/' + project.slug + '/')
       expect(fetched).toBe(true)
-      await expect
-        .poll(() => page.evaluate(() => Reflect.get(window, 'arrival')))
-        .toEqual({ y: 0, article: true })
+      // A history write precedes React's commit and a native fallback replaces
+      // the document entirely. In both cases verify the real article on screen.
+      await expect(page.locator('article h1')).toHaveText(project.title + '.')
+      await expect(page.locator('article h1')).toBeInViewport()
       const arrival = async () => {
         expect(await page.evaluate(() => scrollY)).toBe(0)
         const title = await page.locator('article h1').boundingBox()

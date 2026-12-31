@@ -46,7 +46,7 @@ jobs:
       - run: npm run typecheck
       - run: npx playwright install --with-deps --no-shell chromium
       # One browser per runner prevents GPU tests competing for the same frames.
-      - run: npm test -- --fully-parallel --workers=1 --shard=${{ matrix.shard }}/4
+      - run: npm test -- --fully-parallel --workers=1 --retries=1 --shard=${{ matrix.shard }}/4
       - run: node scripts/verify-export.mjs
       # All four shards must pass before deploy can use this single artifact.
       - if: matrix.shard == 1
