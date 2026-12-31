@@ -29,7 +29,7 @@ export const compactWindows = layout(
   ],
 )
 
-export function animatePanes(root: SVGGElement, { paths, positions, initial }: typeof wideWindows) {
+export function animatePanes(root: SVGGElement, { columns, paths, positions, initial }: typeof wideWindows) {
   const panes = Array.from(root.children) as SVGRectElement[]
   const gaps = paths.map(() => 0)
   const direction = paths.map(() => 1)
@@ -40,10 +40,10 @@ export function animatePanes(root: SVGGElement, { paths, positions, initial }: t
 
   function advance() {
     const lead = turn % paths.length
-    const fold = turn % 5 === 3
-    const pair = !fold && turn % 3 === 0
+    const longMove = turn % 5 === 3
+    const pair = !longMove && turn % 3 === 0
     const delay = turn === 0 ? 850 : between(630, 1050)
-    const duration = fold ? between(3200, 3900) : between(2200, 2650)
+    const duration = longMove ? between(3200, 3900) : between(2200, 2650)
     const shut = ' scaleY(0)'
     animations = []
     const moves = (pair ? [lead, 1 - lead] : [lead]).map((index, order) => {
@@ -55,6 +55,9 @@ export function animatePanes(root: SVGGElement, { paths, positions, initial }: t
       const end = (start + direction[index] + path.length) % path.length
       const cell = path[end]
       const gap = path[start]
+      // Folding stacked windows splits the opening into two strips.
+      // Slide vertically at full height, even on the slower beats.
+      const fold = longMove && Math.floor(cell / columns) === Math.floor(gap / columns)
       const from = positions[cell]
       const to = positions[gap]
       const timing: KeyframeAnimationOptions = {

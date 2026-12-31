@@ -639,6 +639,52 @@ test('wave texture moves inside stationary type and pauses only with no visible 
   await expect(page.locator('.waveInk, .waveSky')).toHaveCount(0)
 })
 
+test('vertical hero windows travel as a single full-height opening', async ({ page }) => {
+  await page.goto('./')
+  await page.waitForSelector('[data-ready=true]')
+  await page.waitForSelector('.intro', { state: 'hidden' })
+  const panes = page.locator('.windows mask g rect')
+  await expect(panes).toHaveCount(12)
+  const result = await panes.evaluateAll(async (els) => {
+    const columns = els.length / 2
+    const height = Number(els[0].getAttribute('height'))
+    let up = false,
+      down = false,
+      folded = false
+    // Seek the real animations through both routes, including the rare
+    // slower moves. Total open area alone cannot detect a split window.
+    for (let turn = 0; turn < 60; turn++) {
+      const animations = els.flatMap((el) => el.getAnimations())
+      for (const animation of animations) {
+        const timing = animation.effect!.getTiming()
+        animation.pause()
+        animation.currentTime = Number(timing.delay) + Number(timing.duration) / 2
+      }
+      const partial = new Set<number>()
+      for (const [index, el] of els.entries()) {
+        const m = new DOMMatrix(getComputedStyle(el).transform)
+        if (m.d > 0 && m.d < 1) {
+          const column = index % columns
+          if (partial.has(column)) throw new Error(`Split hero window in column ${column} on turn ${turn}`)
+          partial.add(column)
+          folded = true
+        }
+        if (m.f > 0 && m.f < height && m.d === 1) {
+          if (index < columns) down = true
+          else up = true
+        }
+      }
+      await new Promise<void>((resolve) => {
+        const trailing = animations.find((a) => a.onfinish)!
+        trailing.addEventListener('finish', () => resolve(), { once: true })
+        animations.forEach((a) => a.finish())
+      })
+    }
+    return { up, down, folded }
+  })
+  expect(result).toEqual({ up: true, down: true, folded: true })
+})
+
 test('peripheral pane folds, occupancy, pause, offscreen and reduced motion', async ({ page }) => {
   await page.goto('./')
   await page.waitForSelector('[data-ready=true]')
