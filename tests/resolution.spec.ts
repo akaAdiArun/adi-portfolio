@@ -57,3 +57,61 @@ for (const dpr of [1, 2]) {
     })
   })
 }
+
+test.describe('Atmosphere at DPR 2', () => {
+  test.use({ viewport: { width: 1265, height: 820 }, deviceScaleFactor: 2 })
+  test('text and contact keep display-pixel detail through wheel scrolling and resize', async ({ page }) => {
+    await page.route('https://get.geojs.io/v1/ip/geo.json', (route) => route.fulfill({ json: {} }))
+    await page.goto('./')
+    await expect(page.locator('.intro')).toBeHidden()
+    const ink = page.locator('.copy canvas.waveInk')
+    await expect(ink).toHaveCount(3)
+    const native = (selector: string) =>
+      page.locator(selector).evaluateAll(
+        (elements: HTMLCanvasElement[]) =>
+          elements.length > 0 &&
+          elements.every((canvas) => {
+            const box = canvas.getBoundingClientRect()
+            return (
+              canvas.width ===
+                Math.round(box.right * devicePixelRatio) - Math.round(box.left * devicePixelRatio) &&
+              canvas.height ===
+                Math.round(box.bottom * devicePixelRatio) - Math.round(box.top * devicePixelRatio)
+            )
+          }),
+      )
+    await expect.poll(() => native('.copy canvas.waveInk')).toBe(true)
+    await page.locator('.touch').click()
+    const sky = page.locator('footer .waveSky')
+    await expect(sky).toBeInViewport()
+    await expect.poll(() => native('footer .waveSky')).toBe(true)
+    const fromEnd = () => page.evaluate(() => document.documentElement.scrollHeight - scrollY - innerHeight)
+    await expect.poll(fromEnd).toBeLessThan(2)
+    await page.mouse.wheel(0, -240)
+    await expect.poll(fromEnd).toBeGreaterThan(80)
+    await page.mouse.wheel(0, 300)
+    await expect.poll(fromEnd).toBeLessThan(2)
+
+    // In a clear patch of charcoal, adjacent pixels should show almost as
+    // much variation as pixels four apart. Magnified noise loses that detail.
+    const box = (await sky.boundingBox())!
+    const image = await page.screenshot({
+      scale: 'device',
+      clip: { x: 1000, y: Math.round(box.y + box.height * 0.54), width: 100, height: 40 },
+    })
+    const { data, info } = await sharp(image).greyscale().raw().toBuffer({ resolveWithObject: true })
+    const variation = (step: number) => {
+      let total = 0
+      for (let i = 0; i < data.length; i++) {
+        if (i % info.width < step) continue
+        total += (data[i] - data[i - step]) ** 2
+      }
+      return Math.sqrt(total / ((info.width - step) * info.height))
+    }
+    expect(variation(1)).toBeGreaterThan(2)
+    expect(variation(1) / variation(4)).toBeGreaterThan(0.75)
+    await page.setViewportSize({ width: 960, height: 720 })
+    await page.locator('footer').scrollIntoViewIfNeeded()
+    await expect.poll(() => native('footer .waveSky')).toBe(true)
+  })
+})

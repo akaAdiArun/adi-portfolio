@@ -1,4 +1,20 @@
-import { skyField, waveRegion, waveTime } from './studio'
+import { filmGrain, skyField, waveRegion, waveTime } from './studio'
+
+// Snap both edges, as the compositor does. Rounding just the height can
+// stretch the grain by one row when a footer starts on a fractional pixel.
+function pixels(box: DOMRectReadOnly, scale: number) {
+  const left = Math.round(box.left * scale)
+  const top = Math.round(box.top * scale)
+  const bottom = Math.round(box.bottom * scale)
+  return {
+    scale,
+    left,
+    top,
+    bottom,
+    width: Math.max(1, Math.round(box.right * scale) - left),
+    height: Math.max(1, bottom - top),
+  }
+}
 
 // Only the wave field is copied. Glyphs stay in the browser's text layer,
 // with their original font metrics, selection and accessibility semantics.
@@ -8,29 +24,33 @@ function ink(selector: string) {
   const layer = document.createElement('canvas')
   layer.className = 'waveInk'
   layer.setAttribute('aria-hidden', 'true')
-  layer.width = 432
-  layer.height = 96
   const ctx = layer.getContext('2d', { alpha: false })
   if (!ctx) return
   host.append(layer)
   return {
-    paint(source: HTMLCanvasElement, surface: DOMRectReadOnly) {
+    paint(source: HTMLCanvasElement, surface: ReturnType<typeof pixels>) {
       // Crop the part behind these glyphs, including any GSAP scale or
       // translation. Canvas resolution only changes sample density.
       const box = layer.getBoundingClientRect()
       if (!box.width || !box.height) return
-      const sx = source.width / surface.width
-      const sy = source.height / surface.height
+      const crop = pixels(box, surface.scale)
+      // Keep a stable backing store while the greeting contracts. At rest
+      // copy pixels one-to-one with no filtering between neighbouring grains.
+      const scaled = Math.abs(box.width - layer.clientWidth) > 1
+      const width = scaled ? Math.round(layer.clientWidth * surface.scale) : crop.width
+      const height = scaled ? Math.round(layer.clientHeight * surface.scale) : crop.height
+      if (layer.width !== width) layer.width = width
+      if (layer.height !== height) layer.height = height
       ctx.drawImage(
         source,
-        (box.left - surface.left) * sx,
-        (box.top - surface.top) * sy,
-        box.width * sx,
-        box.height * sy,
+        crop.left - surface.left,
+        crop.top - surface.top,
+        crop.width,
+        crop.height,
         0,
         0,
-        layer.width,
-        layer.height,
+        width,
+        height,
       )
     },
     remove: () => layer.remove(),
@@ -59,20 +79,31 @@ export function installAtmosphere() {
   attach(
     gl.VERTEX_SHADER,
     `#version 300 es
-    out vec2 st;
+    ${skyField}
+    uniform ivec2 grid;
+    out vec3 charcoal;
     void main(){
-      st=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
-      gl_Position=vec4(st*2.-1.,0.,1.);
+      // A pair of triangles per cell. Evaluate only the smooth lighting at
+      // the vertices, then interpolate in high precision across the panel.
+      const ivec2 corners[6]=ivec2[6](ivec2(0,0),ivec2(1,0),ivec2(0,1),
+                                       ivec2(0,1),ivec2(1,0),ivec2(1,1));
+      int cell=gl_VertexID/6;
+      ivec2 point=ivec2(cell%grid.x,cell/grid.x)+corners[gl_VertexID%6];
+      vec2 uv=vec2(point)/vec2(grid);
+      charcoal=atmosphere(uv);
+      gl_Position=vec4(uv*2.-1.,0.,1.);
     }`,
   )
   attach(
     gl.FRAGMENT_SHADER,
     `#version 300 es
     precision highp float;
-    in vec2 st;
+    precision highp int;
+    in vec3 charcoal;
+    uniform vec2 origin;
     out vec4 color;
-    ${skyField}
-    void main(){ color=vec4(atmosphere(st),1.); }`,
+    ${filmGrain}
+    void main(){ color=vec4(charcoal+grainAt(origin+gl_FragCoord.xy),1.); }`,
   )
   gl.linkProgram(program)
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
@@ -82,6 +113,9 @@ export function installAtmosphere() {
   gl.useProgram(program)
   const time = gl.getUniformLocation(program, 'waveTime')
   const rect = gl.getUniformLocation(program, 'waveRect')
+  const grid = gl.getUniformLocation(program, 'grid')
+  const origin = gl.getUniformLocation(program, 'origin')
+  const limit = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number
   const region = new Float32Array(4)
   const intro = document.querySelector<HTMLElement>('.intro')!
   const surround = intro.querySelector<HTMLElement>('.introSky')!
@@ -100,49 +134,54 @@ export function installAtmosphere() {
   let last = -1
   let previousScroll = 0
   let display: HTMLElement | null = null
-  let sizeChanged = true
-  const resize = () => {
-    const scale = display ? Math.min(1, 800 / Math.max(display.clientWidth, display.clientHeight)) : 1
-    canvas.width = display ? Math.max(1, Math.round(display.clientWidth * scale)) : 432
-    canvas.height = display ? Math.max(1, Math.round(display.clientHeight * scale)) : 96
-    gl.viewport(0, 0, canvas.width, canvas.height)
-    sizeChanged = false
+  // Budget for a full UHD transition. Only the visible section is allocated
+  // after the intro, independent of document length or the 3D render scale.
+  const resize = (surface: DOMRectReadOnly) => {
+    const { width, height } = surface
+    const scale = Math.min(
+      devicePixelRatio,
+      limit / Math.max(width, height),
+      Math.sqrt(9_000_000 / (width * height)),
+    )
+    const raster = pixels(surface, scale)
+    if (canvas.width !== raster.width) canvas.width = raster.width
+    if (canvas.height !== raster.height) canvas.height = raster.height
+    gl.viewport(0, 0, raster.width, raster.height)
+    gl.uniform2f(origin, raster.left, Math.round(innerHeight * scale) - raster.bottom)
+    return raster
   }
-  const bounds = new ResizeObserver(() => {
-    sizeChanged = true
-  })
   const draw = () => {
     frame = requestAnimationFrame(draw)
     const tick = waveTime()
     const opening = initializing()
     // Update the cutout position on every scroll frame, even between sky ticks.
-    if (!opening && tick === last && scrollY === previousScroll && !sizeChanged) return
+    if (tick === last && scrollY === previousScroll) return
     last = tick
     previousScroll = scrollY
     const phase = intro.dataset.phase
     const framing = phase === 'frame' || phase === 'reveal'
     const host = opening && framing ? surround : !opening && showFooter ? footer : null
     if (display !== host) {
-      bounds.disconnect()
       canvas.remove()
       display = host
-      if (host) {
-        host.append(canvas)
-        bounds.observe(host)
-      }
-      sizeChanged = true
+      host?.append(canvas)
     }
     const surface = (host ?? (opening ? surround : copy))?.getBoundingClientRect()
     if (!surface?.width || !surface.height) return
-    if (sizeChanged) resize()
+    const raster = resize(surface)
+    // The lighting grid follows viewport space, with extra samples on large
+    // displays. It never sets the resolution of the grain or the text.
+    const columns = Math.ceil(surface.width / Math.min(12, innerWidth / 192))
+    const rows = Math.ceil(surface.height / Math.min(12, innerHeight / 96))
+    gl.uniform2i(grid, columns, rows)
     gl.uniform4fv(rect, waveRegion(surface, region))
     gl.uniform1f(time, tick)
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.drawArrays(gl.TRIANGLES, 0, 6 * columns * rows)
     if (opening) {
-      if (!framing) signature.forEach((layer) => layer?.paint(canvas, surface))
-      if (phase === 'greeting' || framing) greeting.forEach((layer) => layer?.paint(canvas, surface))
+      if (!framing) signature.forEach((layer) => layer?.paint(canvas, raster))
+      if (phase === 'greeting' || framing) greeting.forEach((layer) => layer?.paint(canvas, raster))
     }
-    if (showTitle && (!opening || phase === 'reveal')) title.forEach((layer) => layer?.paint(canvas, surface))
+    if (showTitle && (!opening || phase === 'reveal')) title.forEach((layer) => layer?.paint(canvas, raster))
   }
 
   function sync() {
@@ -173,7 +212,6 @@ export function installAtmosphere() {
   return () => {
     cancelAnimationFrame(frame)
     observer.disconnect()
-    bounds.disconnect()
     window.removeEventListener('intro-end', revealed)
     document.removeEventListener('visibilitychange', sync)
     for (const layer of [...signature, ...greeting, ...title]) layer?.remove()

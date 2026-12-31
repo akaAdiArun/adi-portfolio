@@ -173,18 +173,41 @@ vec3 atmosphere(vec2 uv){
             +.12*sin(4.1*p.x-t*1.17)+.31*(swell-.5)+.12*(detail-.5);
   float wave=bend-.55-.14*sin(t*.72+p.x);
   float fold=bend-.11+.12*cos(p.x*2.1-t);
+  // Narrow the Gaussian profiles without moving the crests or changing their peaks.
+  wave/=.83;
+  fold/=.83;
   float wash=exp(-6.*wave*wave)*(.23+.32*swell);
   float seam=exp(-46.*wave*wave)*(.17+.21*detail);
   float echo=exp(-22.*fold*fold)*(.07+.32*detail);
   float light=wash+seam+echo+.09*detail;
-  vec3 c=mix(vec3(.022,.024,.03),vec3(.293,.30,.322),light);
-  c+=.041*(random(floor(st*vec2(1280.,800.)))-.5);
-  return c;
+  return mix(vec3(.022,.024,.03),vec3(.293,.30,.322),light);
+}
+`
+
+// Grain is a static function of the display pixel, never of time or the
+// wave grid. Two uniform samples give a soft, zero-mean triangular distribution.
+export const filmGrain = `
+float grainAt(vec2 pixel) {
+  uvec2 p=uvec2(ivec2(floor(pixel)));
+  uint h=p.x*1597334677u+p.y*3812015801u;
+  h=(h^(h>>16u))*2246822519u;
+  h=(h^(h>>13u))*3266489917u;
+  h^=h>>16u;
+  return (float((h&255u)+((h>>8u)&255u))/255.-1.)*(6.4/255.);
 }
 `
 
 export const skyFragment = `
 varying vec2 st;
+uniform vec2 wavePixels;
 ${skyField}
-void main(){ gl_FragColor=vec4(atmosphere(st),1.); }
+${filmGrain}
+void main(){
+  vec2 pixel=(waveRect.xy+st*waveRect.zw)*wavePixels;
+  // Keep the graphite visible as the 3D renderer adapts its resolution,
+  // with less contrast for samples spanning several display pixels.
+  vec2 footprint=fwidth(pixel);
+  float strength=1.-.38*smoothstep(1.,2.5,max(footprint.x,footprint.y));
+  gl_FragColor=vec4(atmosphere(st)+strength*grainAt(pixel),1.);
+}
 `

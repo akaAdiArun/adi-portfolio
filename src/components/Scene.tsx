@@ -74,7 +74,11 @@ function Bodies({ active, ready, lost }: Props & { ready: () => void }) {
   const simulation = useRef(0)
   const sky = useRef<T.ShaderMaterial>(null)
   const skyUniforms = useMemo(
-    () => ({ waveTime: { value: 0 }, waveRect: { value: new Float32Array(4) } }),
+    () => ({
+      waveTime: { value: 0 },
+      waveRect: { value: new Float32Array(4) },
+      wavePixels: { value: new T.Vector2() },
+    }),
     [],
   )
   const layout = useMemo(() => {
@@ -155,6 +159,7 @@ function Bodies({ active, ready, lost }: Props & { ready: () => void }) {
     if (sky.current) {
       const { uniforms } = sky.current
       uniforms.waveTime.value = waveTime()
+      uniforms.wavePixels.value.set(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio)
       waveRegion(gl.domElement.getBoundingClientRect(), uniforms.waveRect.value)
     }
     const tint = crimsonMix()
