@@ -134,7 +134,7 @@ export function Navigation() {
 
 export function Footer() {
   return (
-    <footer id="contact">
+    <footer id="contact" data-wave-sky>
       <div className="wrap">
         <div className="eyebrow">
           <i />

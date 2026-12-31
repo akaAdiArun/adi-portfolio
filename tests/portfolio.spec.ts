@@ -274,6 +274,7 @@ async function studyVisible(page: Page, index: number, screenshot?: string) {
   await fits(page)
   if (!screenshot) return
   await expect(heading).toBeInViewport()
+  await expect(heading.locator('.waveInk')).toBeVisible()
   // Check real pixels over the title. An opaque curtain with pointer-events:none
   // can pass hit testing, DOM visibility, and URL assertions simultaneously.
   const png = await page.screenshot({ path: test.info().outputPath(screenshot + '.png') })
@@ -384,6 +385,22 @@ test('project type inverts through a fine neutral core with a colored fringe and
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await installRenderClock(page)
+  // Compare the fluid over an identical real graphite frame before and after
+  // dissipation. The palette and solver still advance on the test clock.
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype
+    const find = gl.getUniformLocation
+    const upload = gl.uniform1f
+    const times = new WeakSet<WebGLUniformLocation>()
+    gl.getUniformLocation = function (program, name) {
+      const location = find.call(this, program, name)
+      if (location && name === 'waveTime') times.add(location)
+      return location
+    }
+    gl.uniform1f = function (location, value) {
+      upload.call(this, location, location && times.has(location) ? 4 : value)
+    }
+  })
   await page.goto('./projects/particles/')
   await expect(page.locator('.intro')).toBeHidden()
   await expect(page.locator('.field')).toHaveCount(0)
@@ -400,6 +417,13 @@ test('project type inverts through a fine neutral core with a colored fringe and
     [9650, true],
   ] as const) {
     await paletteFrame(page, time)
+    // Identify the same original dark letter interiors independently of
+    // which graphite highlights are currently passing through the letters.
+    const glyphs = await raw(
+      await page.screenshot({
+        style: '.study h1 { color:var(--ink)!important } .waveInk { visibility:hidden!important }',
+      }),
+    )
     const before = await page.screenshot()
     await stroke(page, [30, y], [690, y], 10)
     const shot = await page.screenshot({
@@ -420,7 +444,7 @@ test('project type inverts through a fine neutral core with a colored fringe and
           b = pixels[i + 2]
         const lo = Math.min(r, g, b),
           hi = Math.max(r, g, b)
-        if (base[i] < 50 && base[i + 2] < 50 && lo > 145) letters++
+        if (glyphs[i] < 50 && glyphs[i + 2] < 50 && lo > 145 && lo > base[i] + 80) letters++
         if (base[i] > 230 && hi < 120) paper++
         if (base[i] > 230 && (red ? r - b > 43 && r - g > 55 : b - r > 55 && b - g > 37)) edge++
         if (base[i] > 230 && r > g + 22 && g > b + 18) brown++
@@ -528,8 +552,22 @@ test('the ring sky uses the document wave clock and viewport coordinates after r
   }
 })
 
-test('wave texture moves inside stationary type and pauses away from contact', async ({ page }) => {
+test('wave texture moves inside stationary type and pauses only with no visible surfaces', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 })
+  await page.addInitScript(() => {
+    const prototype = WebGL2RenderingContext.prototype
+    const draw = prototype.drawArrays
+    let frames = 0
+    prototype.drawArrays = function (...args) {
+      if (this.canvas instanceof HTMLCanvasElement && this.canvas.className === 'waveSource') {
+        Reflect.set(window, 'atmosphereDraws', ++frames)
+      }
+      draw.apply(this, args)
+    }
+  })
+  const frames = () => page.evaluate(() => Number(Reflect.get(window, 'atmosphereDraws')))
   await page.goto('./')
   await expect(page.locator('.intro')).toBeHidden()
   const title = page.locator('.copy h1')
@@ -542,6 +580,12 @@ test('wave texture moves inside stationary type and pauses away from contact', a
       .removeAlpha()
       .raw()
       .toBuffer()
+  // Measure paper against the actual untextured glyph mask. Antialiased
+  // edges can otherwise be mistaken for the white background.
+  const mask = await sharp(await title.screenshot({ style: '.waveInk{visibility:hidden!important}' }))
+    .removeAlpha()
+    .raw()
+    .toBuffer()
   const a = await shot()
   await page.waitForTimeout(1250)
   const b = await shot()
@@ -551,7 +595,7 @@ test('wave texture moves inside stationary type and pauses away from contact', a
   for (let i = 0; i < a.length; i += 3) {
     if (Math.abs(a[i] - b[i]) < 6) continue
     if (a[i] < 95 && b[i] < 95) moving++
-    if (a[i] > 235 && a[i + 1] > 235 && a[i + 2] > 235) paper++
+    if (mask[i] > 235 && mask[i + 1] > 235 && mask[i + 2] > 235) paper++
   }
   expect(moving).toBeGreaterThan(300)
   expect(paper).toBe(0)
@@ -560,24 +604,26 @@ test('wave texture moves inside stationary type and pauses away from contact', a
   const sky = page.locator('footer .waveSky')
   await expect(sky).toBeInViewport()
   await expect(page.locator('footer .email')).toHaveAttribute('href', /^mailto:/)
-  await sky.evaluate((canvas: HTMLCanvasElement) => {
-    const gl = canvas.getContext('webgl2')!
-    const draw = gl.drawArrays.bind(gl)
-    let frames = 0
-    gl.drawArrays = (...args) => {
-      canvas.dataset.frames = String(++frames)
-      draw(...args)
-    }
-  })
-  const frames = async () => Number(await sky.getAttribute('data-frames'))
-  await expect.poll(frames).toBeGreaterThan(5)
   await page.waitForTimeout(1200)
+  const contact = await frames()
+  await expect.poll(frames).toBeGreaterThan(contact + 5)
   await page.locator('#work').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }))
   await expect(sky).not.toBeInViewport()
+  await expect(page.locator('#work h2 .waveInk')).toBeInViewport()
+  const working = await frames()
+  await expect.poll(frames).toBeGreaterThan(working + 5)
+  // Only project artwork fills this short viewport.
+  await page.setViewportSize({ width: 1280, height: 200 })
+  await page
+    .locator('.project figure')
+    .first()
+    .evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await expect(page.locator('.waveSky,.waveInk')).toHaveCount(0)
   await page.waitForTimeout(300)
   const paused = await frames()
   await page.waitForTimeout(550)
   expect(await frames()).toBe(paused)
+  await page.setViewportSize({ width: 1280, height: 800 })
   await page.locator('footer').scrollIntoViewIfNeeded()
   await expect.poll(frames).toBeGreaterThan(paused)
   await page.emulateMedia({ reducedMotion: 'reduce' })

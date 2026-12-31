@@ -22,11 +22,11 @@ export default function Study({ project, index }: { project: Project; index: num
       <div className="eyebrow">
         0{index + 1} / {project.category}
       </div>
-      <h1>
+      <h1 data-wave-ink>
         {project.title}
         <span>.</span>
       </h1>
-      {project.subtitle && <h2>{project.subtitle}</h2>}
+      {project.subtitle && <h2 data-wave-ink>{project.subtitle}</h2>}
       <div className="studyIntro">
         <p>{project.summary}</p>
         <div className="actions">
@@ -57,7 +57,7 @@ export default function Study({ project, index }: { project: Project; index: num
           {project.credit && <p className="credit">{project.credit}</p>}
           {project.sections.map(([heading, text]) => (
             <div className="chapter" key={heading} data-reveal>
-              <h3>{heading}</h3>
+              <h3 data-wave-ink>{heading}</h3>
               <p className="bodyCopy">{text}</p>
             </div>
           ))}
@@ -65,7 +65,7 @@ export default function Study({ project, index }: { project: Project; index: num
       </div>
       <Link href={'/projects/' + next.slug + '/'} className="next">
         <div>
-          Next project<h2>{next.title}</h2>
+          Next project<h2 data-wave-ink>{next.title}</h2>
         </div>
         <Arrow size={46} />
       </Link>

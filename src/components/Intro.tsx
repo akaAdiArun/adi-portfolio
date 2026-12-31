@@ -240,7 +240,7 @@ export function Intro() {
   const [first, last] = profile.name.split(' ')
   return (
     <div data-lenis-prevent className="intro" ref={root} data-phase="name">
-      <div className="introSky" aria-hidden="true" />
+      <div data-wave-sky className="introSky" aria-hidden="true" />
       <div className="introGate">
         <div className="introFrame">
           <div className="introMark">
@@ -248,18 +248,18 @@ export function Intro() {
           </div>
           <div className="introType">
             <div className="signature">
-              <b>{first}</b> <b>{last}</b>
+              <b data-wave-ink>{first}</b> <b data-wave-ink>{last}</b>
             </div>
             <div className="greeting">
-              <b>Call me</b>{' '}
-              <b>
+              <b data-wave-ink>Call me</b>{' '}
+              <b data-wave-ink>
                 {profile.preferred}
                 <em>.</em>
               </b>
             </div>
           </div>
           <div className="meter">
-            <div className="number">
+            <div data-wave-ink className="number">
               <span ref={counter}>0</span>
               <sup>%</sup>
             </div>

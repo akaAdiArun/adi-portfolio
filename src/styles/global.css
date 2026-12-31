@@ -1018,7 +1018,7 @@ h2 span,
 }
 /* Lighten replaces the dark ink with the wave field. The paper is brighter
    than every sample, and punctuation sits above the isolated blend. */
-:is(.introType b, .number, .hero h1 > *, .copy p):has(> .waveInk) {
+[data-wave-ink]:has(> .waveInk) {
   position: relative;
   isolation: isolate;
   background-color: var(--paper);
@@ -1029,14 +1029,31 @@ h2 span,
   inset: 0;
   width: 100%;
   height: 100%;
-  /* Keep the texture inside the opaque backing at fractional GSAP scales. */
+  /* Contain blending to the paper backing during fractional transforms. */
   clip-path: inset(2px);
   mix-blend-mode: lighten;
   pointer-events: none;
+  user-select: none;
 }
-.greeting em,
-.hero h1 em,
-.number sup {
+/* The greeting scales to 70%. Extend the opaque backdrop beyond the
+   fractional compositor edge without altering the text's line box. */
+.greeting [data-wave-ink]:has(> .waveInk)::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  background: var(--paper);
+  pointer-events: none;
+}
+.next:hover [data-wave-ink] {
+  color: inherit;
+}
+.next:hover .waveInk {
+  visibility: hidden;
+}
+[data-wave-ink] > em,
+[data-wave-ink] > sup,
+:is(h1, h2)[data-wave-ink]:not(.bio) > span {
   position: relative;
   z-index: 1;
 }

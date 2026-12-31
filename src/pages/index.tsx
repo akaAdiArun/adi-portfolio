@@ -33,7 +33,7 @@ export default function Home() {
             )}
           </div>
           <div data-reveal data-stagger>
-            <h2 className="bio" aria-label={profile.bio}>
+            <h2 data-wave-ink className="bio" aria-label={profile.bio}>
               {profile.bio.split(' ').map((word, i) => (
                 <span aria-hidden="true" key={i}>
                   <span className="word">{word}</span>{' '}
@@ -45,7 +45,7 @@ export default function Home() {
         </section>
         <section id="work">
           <Label>02 / Work</Label>
-          <h2 data-reveal>
+          <h2 data-wave-ink data-reveal>
             Selected work<span>.</span>
           </h2>
           <div className="projects">
@@ -60,7 +60,7 @@ export default function Home() {
                 <ProjectArt project={project} />
                 <div className="projectMeta">
                   <div>
-                    <h3>{project.title}</h3>
+                    <h3 data-wave-ink>{project.title}</h3>
                     <p>{project.category}</p>
                   </div>
                   <span className="round">
@@ -74,13 +74,13 @@ export default function Home() {
         <section id="skills" className="split">
           <Label>03 / Skills</Label>
           <div>
-            <h2 data-reveal>
+            <h2 data-wave-ink data-reveal>
               Technical skills<span>.</span>
             </h2>
             <div data-reveal data-stagger className="lines">
               {skills.map((item) => (
                 <div key={item.title}>
-                  <h3>{item.title}</h3>
+                  <h3 data-wave-ink>{item.title}</h3>
                   <p>{item.tools}</p>
                 </div>
               ))}
@@ -90,12 +90,12 @@ export default function Home() {
         <section id="background" className="split">
           <Label>04 / Background</Label>
           <div>
-            <h2 data-reveal>
+            <h2 data-wave-ink data-reveal>
               Background<span>.</span>
             </h2>
             <div className="lines" data-reveal data-stagger>
               <div>
-                <h3>{profile.education}</h3>
+                <h3 data-wave-ink>{profile.education}</h3>
                 <p>
                   {profile.program}
                   <br />
@@ -104,7 +104,7 @@ export default function Home() {
               </div>
               {profile.experience.map((job) => (
                 <div key={job.role + job.period}>
-                  <h3>{job.role}</h3>
+                  <h3 data-wave-ink>{job.role}</h3>
                   <p>
                     {job.organization}
                     <br />
@@ -113,7 +113,7 @@ export default function Home() {
                 </div>
               ))}
               <div>
-                <h3>Career focus</h3>
+                <h3 data-wave-ink>Career focus</h3>
                 <p>{profile.focus}</p>
               </div>
             </div>

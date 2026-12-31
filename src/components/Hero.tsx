@@ -175,13 +175,13 @@ export default function Hero() {
     <section className="hero wrap" aria-label="Introduction">
       <div className="copy">
         <h1>
-          <span>{profile.preferred}</span>{' '}
-          <b>
+          <span data-wave-ink>{profile.preferred}</span>{' '}
+          <b data-wave-ink>
             {profile.surname}
             <em>.</em>
           </b>
         </h1>
-        <p>{profile.intro}</p>
+        <p data-wave-ink>{profile.intro}</p>
       </div>
       <div
         ref={box}
