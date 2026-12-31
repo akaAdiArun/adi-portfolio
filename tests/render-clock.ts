@@ -14,7 +14,9 @@ export async function installRenderClock(page: Page) {
 }
 
 export async function freezeFrames(page: Page) {
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500))
+  // pauseAt accepts an absolute time. Leave room for the driver round trip
+  // through a busy renderer. This is a virtual jump with no real-time wait.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 4000))
 }
 
 export async function paletteFrame(page: Page, time: number) {
