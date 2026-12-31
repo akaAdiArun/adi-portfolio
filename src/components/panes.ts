@@ -5,26 +5,33 @@ export function animatePanes(root: SVGGElement, columns: number, initial: number
   const reserved = new Set(initial)
   const animations = new Set<Animation>()
   const position = (n: number) => `translate(${100 * (n % columns)}%, ${100 * Math.floor(n / columns)}%)`
-  const ease = 'cubic-bezier(.64,0,.19,1)'
+  const ease = 'cubic-bezier(.42,0,.58,1)'
   const between = (min: number, max: number) => min + Math.random() * (max - min)
+  const ready: (() => void)[] = []
   let playing = false
   let disposed = false
 
+  // Stagger, rest and motion share the same pausable clock.
+  function play(target: SVGElement, frames: Keyframe[], duration: number, next: () => void) {
+    const animation = target.animate(frames, { duration, fill: 'forwards' })
+    animations.add(animation)
+    if (!playing) animation.pause()
+    animation.onfinish = () => {
+      animations.delete(animation)
+      animation.cancel()
+      if (!disposed) next()
+    }
+  }
+
+  // Space starts so even the longest fold (4.5s) finishes before the
+  // fourth pane can start. Resting panes rejoin in their own time.
+  function advance() {
+    ready.shift()?.()
+    play(root, [], between(1750, 2250), advance)
+  }
+
   function sequence(pane: SVGRectElement, cell: number, index: number) {
     let fold = index % 2 === 0
-
-    // Idle time uses the same animation clock as the movement so pause/resume
-    // preserves the current layout and remaining delays, including out of view.
-    function play(frames: Keyframe[], duration: number, next: () => void) {
-      const animation = pane.animate(frames, { duration, fill: 'forwards' })
-      animations.add(animation)
-      if (!playing) animation.pause()
-      animation.onfinish = () => {
-        animations.delete(animation)
-        animation.cancel()
-        if (!disposed) next()
-      }
-    }
 
     function move() {
       const open = [cell - columns, cell + columns]
@@ -41,20 +48,20 @@ export function animatePanes(root: SVGGElement, columns: number, initial: number
       const frames: Keyframe[] = closing
         ? [
             { transform: from, offset: 0, easing: ease },
-            { transform: from + shut, offset: 0.36 },
-            { transform: to + shut, offset: 0.59, easing: ease },
+            { transform: from + shut, offset: 0.4 },
+            { transform: to + shut, offset: 0.58, easing: ease },
             { transform: to, offset: 1 },
           ]
         : [{ transform: from, easing: ease }, { transform: to }]
-      play(frames, closing ? between(1850, 2650) : between(1100, 1650), () => {
+      play(pane, frames, closing ? between(3200, 4500) : between(2200, 3000), () => {
         if (cell !== next) reserved.delete(cell)
         cell = next
         pane.style.transform = to
         fold = closing ? Math.random() < 0.22 : Math.random() < 0.75
-        play([], between(3400, 7500), move)
+        play(pane, [], between(6000, 12000), () => ready.push(move))
       })
     }
-    play([], 450 + index * 390 + between(0, 210), move)
+    ready.push(move)
   }
 
   // Keep one central opening anchored so the primary form stays in view.
@@ -62,6 +69,7 @@ export function animatePanes(root: SVGGElement, columns: number, initial: number
   initial.forEach((cell, index) => {
     if (cell !== anchor) sequence(panes[index], cell, index)
   })
+  play(root, [], between(900, 1400), advance)
   function setPlaying(value: boolean) {
     playing = value
     animations.forEach((animation) => {
@@ -75,6 +83,7 @@ export function animatePanes(root: SVGGElement, columns: number, initial: number
     setPlaying,
     dispose() {
       disposed = true
+      ready.length = 0
       animations.forEach((animation) => animation.cancel())
       animations.clear()
       initial.forEach((cell, index) => {

@@ -51,14 +51,14 @@ void main(){
     d-=dir*clamp(dot(dir,d)/max(.001,dot(dir,dir)),0.,1.);
     // Keep the impulse a little broader than the ink so that the pressure
     // field can bend a fine filament. Radii are specified in CSS pixels.
-    float fast=smoothstep(0.,30.,speed/cellsPerPixel);
-    float radius=max(.89,cellsPerPixel*mix(3.8,4.98,fast));
+    float fast=smoothstep(5.,21.,speed/cellsPerPixel);
+    float radius=max(.81,cellsPerPixel*mix(3.17,3.6,fast));
     float falloff=dot(d,d)/(radius*radius);
     float amount=exp(-falloff)*smoothstep(0.,.8,speed);
     vec2 axis=dir/max(.01,length(dir));
     vec2 impulse=(axis+.16*vec2(-axis.y,axis.x)*sin(dot(uv/px,axis)*.3))*speed;
-    adv.xy=adv.xy*exp(-.073*dt)+impulse*exp(-.50*falloff)*.38;
-    adv.z=min(.9,adv.z*exp(-.083*dt)+amount*mix(.54,.80,fast));
+    adv.xy=adv.xy*exp(-.079*dt)+impulse*exp(-.43*falloff)*.35;
+    adv.z=min(.83,adv.z*exp(-.079*dt)+amount*mix(.50,.78,fast));
     value=vec4(adv,1.);
   }else if(pass==1 || pass==3){
     vec2 dx=texture(field,uv+x).xy-texture(field,uv-x).xy;
@@ -68,13 +68,13 @@ void main(){
     // Only neutral white reaches the difference compositor. With premultiplied
     // alpha this interpolates between the backdrop and its photographic negative.
     // Retain strong inversion along the thin center without darkening the wake.
-    float core=.93*smoothstep(.108,.445,density(uv));
+    float core=.90*smoothstep(.113,.36,density(uv));
     value=vec4(core);
   }else if(pass==7){
     // The same advected density yields a narrow chromatic fringe on the
     // shoulders of the plume. It composites normally over either polarity.
     float ink=density(uv);
-    float rim=.45*smoothstep(.042,.192,ink)*(1.-smoothstep(.20,.445,ink));
+    float rim=.39*smoothstep(.042,.179,ink)*(1.-smoothstep(.20,.36,ink));
     vec3 dye=mix(vec3(.04,.235,1.),vec3(.97,.035,.2),crimson);
     value=vec4(dye*rim,rim);
   }else{

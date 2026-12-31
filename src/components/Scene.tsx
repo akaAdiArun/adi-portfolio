@@ -109,8 +109,11 @@ function Bodies({ active, ready, lost }: Props & { ready: () => void }) {
   useBeforePhysicsStep(() => {
     if (!active) return
     const dt = 1 / 60
-    const t = (simulation.current += dt)
-    if (sky.current) sky.current.uniforms.elapsed.value = t
+    // Slow only the ambient motion. Keep the sky, collisions and pointer on real time.
+    simulation.current += dt
+    if (sky.current) sky.current.uniforms.elapsed.value = simulation.current
+    const drift = 0.74
+    const t = simulation.current * drift
     rig.pointer.value.lerp(aim, 0.17)
     layout.forEach(({ position, radius }, i) => {
       const b = bodies.current[i]
@@ -133,11 +136,12 @@ function Bodies({ active, ready, lost }: Props & { ready: () => void }) {
         },
         true,
       )
+      const torque = mass * dt * drift
       b.applyTorqueImpulse(
         {
-          x: Math.sin(t * 0.68 + phi) * mass * dt * 0.32,
-          y: Math.cos(t * 0.53 + phi) * mass * dt * 0.35,
-          z: 0.085 * mass * dt,
+          x: Math.sin(t * 0.68 + phi) * torque * 0.32,
+          y: Math.cos(t * 0.53 + phi) * torque * 0.35,
+          z: 0.085 * torque,
         },
         true,
       )

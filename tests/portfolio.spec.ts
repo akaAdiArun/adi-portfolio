@@ -457,7 +457,20 @@ test('independent pane folds, occupancy, pause, offscreen and reduced motion', a
   const first = await capture('apertures-initial')
   expect(first.coverage).toBeGreaterThan(0.2)
   expect(first.coverage).toBeLessThan(0.65)
-  await page.waitForTimeout(2800)
+  // Sample several staggered starts. Count actual changes, including a slide
+  // ending and a different fold beginning within the same half second.
+  let previous = await state()
+  const center = previous[12]
+  let peak = 0
+  for (let i = 0; i < 14; i++) {
+    await page.waitForTimeout(500)
+    const current = await state()
+    expect(current[12]).toBe(center)
+    peak = Math.max(peak, current.filter((matrix, index) => matrix !== previous[index]).length)
+    previous = current
+  }
+  expect(peak).toBeGreaterThan(0)
+  expect(peak).toBeLessThanOrEqual(3)
   const second = await capture('apertures-rearranged')
   let closed = 0,
     opened = 0
