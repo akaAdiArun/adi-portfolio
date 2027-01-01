@@ -112,6 +112,40 @@ test('the contracted frame shows real content on both sides of the route swap', 
   await expect(page.locator('.hero h1')).toBeInViewport()
 })
 
+test('Particles stays visibly contracted before expansion on an ordinary click', async ({ page }) => {
+  await page.goto('./#work')
+  await expect(page.locator('.intro')).toBeHidden()
+  await page.evaluate(() => {
+    const viewport = document.querySelector<HTMLElement>('.pageViewport')!
+    let start: number | undefined
+    function sample(now: number) {
+      const title = viewport.querySelector('article h1')
+      if (title) {
+        const box = title.getBoundingClientRect()
+        const scale = viewport.getBoundingClientRect().width / innerWidth
+        if (scale > 0.701) {
+          Object.assign(window, { dwell: start === undefined ? 0 : now - start })
+          return
+        }
+        if (
+          box.top > 0 &&
+          box.bottom < innerHeight &&
+          box.height > 0 &&
+          title.checkVisibility({ opacityProperty: true })
+        )
+          start ??= now
+        else start = undefined
+      }
+      requestAnimationFrame(sample)
+    }
+    requestAnimationFrame(sample)
+  })
+  await page.locator('.project').nth(1).click()
+  await expect(page.locator('article h1')).toContainText('Particles')
+  await expect(page.locator('.routeSky')).toBeHidden()
+  expect(await page.evaluate(() => Reflect.get(window, 'dwell'))).toBeGreaterThanOrEqual(250)
+})
+
 test('mobile viewport contracts around its center, swaps at rest and expands on a shared sky', async ({
   page,
 }) => {

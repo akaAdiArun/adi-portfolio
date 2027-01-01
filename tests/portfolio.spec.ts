@@ -385,7 +385,7 @@ test('rapid clicks and a history interruption cannot strand or restart the trans
   await uncovered(page)
 })
 
-test('project type inverts through a fine neutral core with a colored fringe and transparent idle', async ({
+test('project type inverts through a fine neutral core with a colored fringe and clears on exit', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -473,6 +473,7 @@ test('project type inverts through a fine neutral core with a colored fringe and
     expect(width / 140).toBeGreaterThan(9)
     expect(width / 140).toBeLessThan(39)
     await settleInk(page)
+    await page.mouse.move(-10, -10)
     await expect.poll(async () => before.equals(await page.screenshot()), { timeout: 3900 }).toBe(true)
   }
 })

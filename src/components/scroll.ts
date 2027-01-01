@@ -108,6 +108,9 @@ export function installScroll(traverse: (href: string) => boolean, cancel: () =>
       const target = document.getElementById(hash.slice(1))
       if (!target) return
       event.preventDefault()
+      // The header is interactive while the destination is held at 70%.
+      // Finish that transition before Lenis measures and follows the link.
+      if (locked) cancel()
       const source = history.state?.key
       const origin = scrollY
       target.setAttribute('tabindex', '-1')

@@ -13,6 +13,7 @@ import {
 } from 'react'
 
 const contraction = 0.6
+const destinationHold = 0.32
 const expansion = 0.72
 const Navigation = createContext<(href: string) => boolean>(() => false)
 
@@ -134,7 +135,7 @@ export function PageTransitions({ children }: { children: ReactNode }) {
       const finish = () => {
         if (current === run) reset()
       }
-      run.timer = window.setTimeout(finish, expansion * 1000 + 860)
+      run.timer = window.setTimeout(finish, (destinationHold + expansion) * 1000 + 860)
       // The destination remains visible at 70% while its artwork decodes.
       const image = viewport.querySelector<HTMLImageElement>('.study figure img, .still')
       if (image && !image.complete && image.getBoundingClientRect().top < innerHeight) {
@@ -147,13 +148,19 @@ export function PageTransitions({ children }: { children: ReactNode }) {
       run.raf = requestAnimationFrame(() => {
         if (current !== run) return
         paint()
-        run.tween = gsap.to(run, {
-          amount: 0,
-          duration: expansion,
-          ease: 'power2.inOut',
-          onUpdate: paint,
-          onComplete: finish,
-          onInterrupt: finish,
+        // Give the committed page a paint at its restored scroll position
+        // before counting any of the time it spends in the small frame.
+        run.raf = requestAnimationFrame(() => {
+          if (current !== run) return
+          run.tween = gsap.to(run, {
+            amount: 0,
+            delay: destinationHold,
+            duration: expansion,
+            ease: 'power2.inOut',
+            onUpdate: paint,
+            onComplete: finish,
+            onInterrupt: finish,
+          })
         })
       })
     }

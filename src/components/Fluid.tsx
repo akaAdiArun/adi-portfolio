@@ -1,4 +1,5 @@
 import { crimsonMix, installPalette } from './palette'
+import { gsap } from 'gsap'
 import { useEffect, useRef } from 'react'
 
 // All positions are in grid cells and velocities in cells per 60 Hz tick.
@@ -79,7 +80,11 @@ void main(){
     float edge=1.-smoothstep(.16,.76,adv.z);
     float decay=.105+.15*edge+.225*smoothstep(.75,5.,age);
     float retained=adv.z*exp(-decay*dt);
-    float total=retained+amount;
+    // Replenish only missing dye under a resting pointer. The same
+    // advected field carries this small reservoir away on the next stroke.
+    float restRadius=max(1.,cellsPerPixel*4.35);
+    float rest=.72*gentle*exp(-dot(tip,tip)/(restRadius*restRadius));
+    float total=max(retained+amount,rest);
     float dye=min(.83,total);
     // Account for when the pointer passed each point within this frame.
     float elapsed=clamp(-along/max(travel,.01),0.,1.)*dt;
@@ -217,11 +222,32 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
     previous = 0,
     moved = -Infinity,
     frame = 0
+  let tint = -1
+  const present = () => {
+    // Two display passes, one solver. Copy the rim before presenting
+    // the neutral core, without a CPU pixel readback or second WebGL context.
+    tint = crimsonMix()
+    gl.uniform1f(uniforms.crimson, tint)
+    gl.viewport(0, 0, canvas.width, canvas.height)
+    draw(7, null, flow)
+    color.drawImage(canvas, 0, 0)
+    draw(6, null, flow)
+  }
+  const recolor = () => {
+    if (tint !== crimsonMix()) present()
+  }
   const step = (now: number) => {
+    const settled = now - moved >= 1220
+    // A suspended tab or stalled frame can skip the entire decay interval.
+    // Start the final resting sample without any stale wake or momentum.
+    if (settled) {
+      clearField()
+      lastX = x
+      lastY = y
+    }
     const dt = Math.min(2, Math.max(0.35, (now - previous) * 0.06))
     previous = now
     const speed = Math.min(7, Math.hypot(x - lastX, y - lastY) / dt)
-    gl.uniform1f(uniforms.crimson, crimsonMix())
     gl.uniform1f(uniforms.dt, dt)
     gl.uniform1f(uniforms.speed, speed)
     gl.uniform2f(uniforms.a, lastX, lastY)
@@ -238,27 +264,28 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
       draw(4, p, divergence, q)
     }
     draw(5, advected, flow, p)
-    // Two small display passes, one solver. Copy the rim before presenting
-    // the neutral core, without a CPU pixel readback or second WebGL context.
-    gl.viewport(0, 0, canvas.width, canvas.height)
-    draw(7, null, advected)
-    color.drawImage(canvas, 0, 0)
-    draw(6, null, advected)
     const old = flow
     flow = advected
     advected = old
-    frame = now - moved < 1220 ? requestAnimationFrame(step) : 0
-    if (!frame) reset()
+    present()
+    frame = settled ? 0 : requestAnimationFrame(step)
+    if (settled) gsap.ticker.add(recolor)
+  }
+  function clearField() {
+    for (const target of all) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+    }
   }
   function reset() {
     cancelAnimationFrame(frame)
+    gsap.ticker.remove(recolor)
     moved = -Infinity
     color!.clearRect(0, 0, fringe.width, fringe.height)
     frame = 0
-    for (const target of [...all, null]) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, target?.fb ?? null)
-      gl.clear(gl.COLOR_BUFFER_BIT)
-    }
+    clearField()
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.clear(gl.COLOR_BUFFER_BIT)
   }
   function move(e: PointerEvent) {
     if (
@@ -270,17 +297,28 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
     x = (e.clientX / innerWidth) * columns
     y = (1 - e.clientY / innerHeight) * rows
     const now = performance.now()
-    if (now - moved > 160) {
+    // A pause leaves a connected starting point. Only break the stroke
+    // on entry or a large pointer jump (for example, a cursor warp).
+    if (
+      moved === -Infinity ||
+      (now - moved > 160 && Math.hypot(x - lastX, y - lastY) > (96 * columns) / innerWidth)
+    ) {
+      if (moved !== -Infinity) clearField()
       lastX = x
       lastY = y
     }
     moved = now
-    if (!frame) frame = requestAnimationFrame(step)
+    if (!frame) {
+      gsap.ticker.remove(recolor)
+      frame = requestAnimationFrame(step)
+    }
   }
   resize()
   fringe.dataset.simulation = 'rim'
   canvas.dataset.simulation = 'ready'
   window.addEventListener('pointermove', move, { passive: true })
+  document.documentElement.addEventListener('pointerleave', reset)
+  window.addEventListener('blur', reset)
   window.addEventListener('resize', resize)
   document.addEventListener('visibilitychange', reset)
   return () => {
@@ -288,6 +326,8 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
     delete canvas.dataset.simulation
     delete canvas.dataset.grid
     window.removeEventListener('pointermove', move)
+    document.documentElement.removeEventListener('pointerleave', reset)
+    window.removeEventListener('blur', reset)
     window.removeEventListener('resize', resize)
     delete fringe.dataset.simulation
     document.removeEventListener('visibilitychange', reset)

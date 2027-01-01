@@ -31,8 +31,9 @@ for (const dpr of [1, 2]) {
         let dark = 0,
           fringe = 0
         for (let n = 0; n < pixels.length; n += 3) {
-          if (pixels[n] < 115) dark++
-          if (pixels[n + 2] - pixels[n] > 35) fringe++
+          // Both palette endpoints have the same neutral inversion core.
+          if (Math.max(pixels[n], pixels[n + 1], pixels[n + 2]) < 115) dark++
+          if (Math.abs(pixels[n + 2] - pixels[n]) > 35) fringe++
         }
         return { core: dark / (600 * dpr * dpr), rim: fringe / (600 * dpr * dpr) }
       }
@@ -53,7 +54,33 @@ for (const dpr of [1, 2]) {
       const slow = await sample('slow')
       expect(slow.rim).toBeGreaterThan(0.25)
       await settleInk(page)
-      await expect.poll(() => sample('idle')).toEqual({ core: 0, rim: 0 })
+      const idle = await sample('idle')
+      expect(idle.core).toBeGreaterThan(0.05)
+      expect(idle.core).toBeLessThan(0.4)
+      expect(idle.rim).toBeGreaterThan(0.04)
+      // The wake clears completely while the small tip stays at the pointer.
+      await page.clock.fastForward(2500)
+      const still = await sample('still')
+      expect(still.core).toBeCloseTo(idle.core, 1)
+      expect(still.rim).toBeGreaterThan(0.04)
+      const pixels = await sharp(test.info().outputPath('still.png')).removeAlpha().raw().toBuffer()
+      let radius = 0
+      for (let i = 0; i < pixels.length; i += 3) {
+        if (pixels[i] > 210 && pixels[i + 2] > 210) continue
+        const x = 450 + ((i / 3) % (600 * dpr)) / dpr
+        const y = 245 + Math.floor(i / 3 / (600 * dpr)) / dpr
+        radius = Math.max(radius, Math.hypot(x - 866, y - 389))
+      }
+      expect(radius).toBeLessThan(14)
+      // A single move after a pause should draw from the resting tip,
+      // without stranding a separate blob at the previous position.
+      await page.mouse.move(810, 389)
+      await page.clock.runFor(16)
+      const bridge = await page.screenshot({ clip: { x: 819, y: 388, width: 39, height: 2 } })
+      const line = await sharp(bridge).greyscale().raw().toBuffer()
+      expect(Math.max(...line)).toBeLessThan(200)
+      await page.mouse.move(-10, -10)
+      await expect.poll(() => sample('exit')).toEqual({ core: 0, rim: 0 })
     })
   })
 }
