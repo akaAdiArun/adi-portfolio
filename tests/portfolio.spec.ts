@@ -430,13 +430,18 @@ test('project type inverts through a fine neutral core with a colored fringe and
       }),
     )
     const before = await page.screenshot()
-    await stroke(page, [30, y], [690, y], 10)
+    // Sample the same 66px/frame stroke over the letters, then over paper.
+    // The shorter wake should already have cleared the letters at the end.
+    await stroke(page, [30, y], [426, y], 6)
+    const crossing = await raw(await page.screenshot())
+    await stroke(page, [492, y], [690, y], 3)
     const shot = await page.screenshot({
       path: test.info().outputPath(red ? 'crimson-xray.png' : 'cobalt-xray.png'),
     })
     const pixels = await raw(shot),
       base = await raw(before)
     let letters = 0,
+      lingering = 0,
       paper = 0,
       edge = 0,
       brown = 0,
@@ -449,7 +454,11 @@ test('project type inverts through a fine neutral core with a colored fringe and
           b = pixels[i + 2]
         const lo = Math.min(r, g, b),
           hi = Math.max(r, g, b)
-        if (glyphs[i] < 50 && glyphs[i + 2] < 50 && lo > 145 && lo > base[i] + 80) letters++
+        if (glyphs[i] < 50 && glyphs[i + 2] < 50) {
+          const inverted = Math.min(crossing[i], crossing[i + 1], crossing[i + 2])
+          if (inverted > 145 && inverted > base[i] + 80) letters++
+          if (lo > 145 && lo > base[i] + 80) lingering++
+        }
         if (base[i] > 230 && hi < 120) paper++
         if (base[i] > 230 && (red ? r - b > 43 && r - g > 55 : b - r > 55 && b - g > 37)) edge++
         if (base[i] > 230 && r > g + 22 && g > b + 18) brown++
@@ -457,6 +466,7 @@ test('project type inverts through a fine neutral core with a colored fringe and
       }
     console.log(red ? 'Crimson' : 'Cobalt', { letters, paper, edge, brown, thickness: width / 140 })
     expect(letters).toBeGreaterThan(150)
+    expect(lingering).toBeLessThan(letters / 4)
     expect(paper).toBeGreaterThan(350)
     expect(edge).toBeGreaterThan(220)
     expect(brown).toBe(0)
@@ -465,6 +475,42 @@ test('project type inverts through a fine neutral core with a colored fringe and
     await settleInk(page)
     await expect.poll(async () => before.equals(await page.screenshot()), { timeout: 3900 }).toBe(true)
   }
+})
+
+test('a fast fluid sweep tapers without repeated wide ridges', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await installRenderClock(page)
+  await page.goto('./projects/particles/')
+  await page.locator('.intro').waitFor({ state: 'hidden' })
+  await freezeFrames(page)
+  // Sample the paper to the right of the title, from the cursor back.
+  const clip = { x: 851, y: 188, width: 300, height: 100 }
+  const pixels = async () =>
+    sharp(await page.screenshot({ clip }))
+      .removeAlpha()
+      .raw()
+      .toBuffer()
+  const before = await pixels()
+  await stroke(page, [214, 238], [1150, 238], 36)
+  const after = await pixels()
+  const widths = Array.from({ length: clip.width }, (_, offset) => {
+    let width = 0
+    for (let y = 0; y < clip.height; y++) {
+      const i = 3 * ((y + 1) * clip.width - 1 - offset)
+      if ([0, 1, 2].some((c) => Math.abs(before[i + c] - after[i + c]) > 22)) width++
+    }
+    return width
+  })
+  const length = widths.findLastIndex((w) => w > 1) + 1
+  const head = widths.slice(0, 17).reduce((a, b) => a + b) / 17
+  // Repeated scallops produce many increases in width along the wake.
+  const rises = widths.slice(1, 150).reduce((sum, w, i) => sum + Math.max(0, w - widths[i]), 0)
+  console.log('Fluid sweep', { length, head, rises })
+  expect(head).toBeGreaterThan(10)
+  expect(head).toBeLessThan(20)
+  expect(length).toBeGreaterThan(110)
+  expect(length).toBeLessThan(220)
+  expect(rises).toBeLessThan(22)
 })
 
 test.describe('visitor clock', () => {
@@ -1023,7 +1069,8 @@ test('shared palette cycles on the live scene and fluid without replacing either
     expect(await page.locator('.logo svg').evaluate((el) => el.outerHTML)).toBe(mark)
     await expect(page.locator('.logo')).toHaveCSS('color', logo)
     await stroke(page, [200, 98], [620, 170], 8)
-    await stroke(page, [620, 170], [810, stage!.y + 100], 5)
+    // Check the fringe over the heading while the pointer is still there.
+    // The sculpture below is visible in the same frame.
     const png = await page.screenshot({ path: test.info().outputPath(name + '.png') })
     const pixels = await sharp(png).removeAlpha().raw().toBuffer()
     let ink = 0,

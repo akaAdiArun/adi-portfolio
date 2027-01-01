@@ -48,39 +48,37 @@ void main(){
     // Backtrace the flow and deposit momentum all along the sampled stroke.
     vec4 adv=texture(field,uv-f.xy*px*dt);
     vec2 dir=b-a;
-    vec2 d=uv/px-a;
-    d-=dir*clamp(dot(dir,d)/max(.001,dot(dir,dir)),0.,1.);
-    // A pressure impulse follows the live tip. The thinner swept segment
-    // only bridges pointer samples, so fast motion never breaks into dots.
-    float fast=smoothstep(5.,21.,speed/cellsPerPixel);
-    float radius=max(.72,cellsPerPixel*mix(2.75,3.1,fast));
-    float falloff=dot(d,d)/(radius*radius);
-    vec2 axis=dir/max(.01,length(dir));
-    vec2 tip=uv/px-b;
-    float trail=clamp(-dot(tip,axis)/max(1.,length(dir)),0.,1.);
-    float size=max(1.5,cellsPerPixel*mix(11.5,12.8,fast));
-    float along=dot(tip,axis);
-    float axial=along+.72*trail*length(dir);
+    float travel=length(dir);
+    vec2 axis=dir/max(.001,travel);
     vec2 normal=vec2(-axis.y,axis.x);
-    // Incoming cross-flow bends the new deposit around a turn.
+    vec2 tip=uv/px-b;
+    float along=dot(tip,axis);
+    // Let existing flow bend the stroke as the pointer changes direction.
     float crossFlow=dot(adv.xy,normal);
-    float across=dot(tip,normal)-clamp(crossFlow,-1.5,1.5)*.55;
-    // Narrow only across the stroke. Keep the tip's reach and decay time.
-    across/=.61;
-    float head=(across*across+axial*axial)/(size*size);
-    float movement=smoothstep(0.,.8,speed);
-    float amount=movement*(mix(.48,.73,fast)*exp(-falloff)+mix(.68,.43,fast)*exp(-head)*(1.-.82*trail));
-    vec2 impulse=axis*speed*(.12*exp(-.43*falloff)+.29*exp(-.77*head)*(1.-.75*trail));
-    impulse+=normal*crossFlow*.28*exp(-.65*head)*movement;
-    adv.xy=adv.xy*exp(-.079*dt)+impulse;
-    // The edge of the wake dissipates first, leaving a fine curling thread.
+    float across=dot(tip,normal)-clamp(crossFlow,-1.5,1.5)*.68;
+    float fast=smoothstep(5.,24.,speed/cellsPerPixel);
+    float radius=max(1.,cellsPerPixel*mix(6.6,5.35,fast));
+    float dist=across/radius;
+    // Integrate a smooth footprint over the whole pointer segment. The
+    // outgoing and incoming ends share one falloff at each sample.
+    float reach=max(2.05*radius,min(20.*cellsPerPixel,.7*travel));
+    float coverage=smoothstep(-reach,reach,along+travel)-smoothstep(-reach,reach,along);
+    float gentle=1.-smoothstep(0.,4.,speed/cellsPerPixel);
+    float feed=coverage*(mix(1.48,.77,fast)+.85*gentle);
+    float amount=feed*exp(-dist*dist);
+    vec2 impulse=axis*speed*mix(.3,.14,fast)*exp(-.6*dist*dist)*coverage;
+    impulse+=normal*crossFlow*.42*exp(-.8*dist*dist)*coverage;
+    adv.xy=adv.xy*exp(-.095*dt)+impulse;
+    // Taper the wake from its edges, retaining the fresh core at the tip.
     float age=adv.w/max(adv.z,.0001);
     float edge=1.-smoothstep(.16,.76,adv.z);
-    float decay=.073+.12*edge+.029*smoothstep(2.,8.,age);
+    float decay=.105+.15*edge+.225*smoothstep(.75,5.,age);
     float retained=adv.z*exp(-decay*dt);
     float total=retained+amount;
     float dye=min(.83,total);
-    value=vec4(adv.xy,dye,(age+dt)*retained*dye/max(total,.0001));
+    // Account for when the pointer passed each point within this frame.
+    float elapsed=clamp(-along/max(travel,.01),0.,1.)*dt;
+    value=vec4(adv.xy,dye,((age+dt)*retained+elapsed*amount)*dye/max(total,.0001));
   }else if(pass==1 || pass==3){
     vec2 dx=texture(field,uv+x).xy-texture(field,uv-x).xy;
     vec2 dy=texture(field,uv+y).xy-texture(field,uv-y).xy;
@@ -89,13 +87,13 @@ void main(){
     // Only neutral white reaches the difference compositor. With premultiplied
     // alpha this interpolates between the backdrop and its photographic negative.
     // Retain strong inversion along the thin center without darkening the wake.
-    float core=.90*smoothstep(.113,.36,density(uv));
+    float core=.90*smoothstep(.118,.42,density(uv));
     value=vec4(core);
   }else if(pass==7){
     // The same advected density yields a narrow chromatic fringe on the
     // shoulders of the plume. It composites normally over either polarity.
     float ink=density(uv);
-    float rim=.39*smoothstep(.042,.179,ink)*(1.-smoothstep(.20,.36,ink));
+    float rim=.39*smoothstep(.048,.18,ink)*(1.-smoothstep(.203,.38,ink));
     vec3 dye=mix(vec3(.04,.235,1.),vec3(.97,.035,.2),crimson);
     value=vec4(dye*rim,rim);
   }else{
