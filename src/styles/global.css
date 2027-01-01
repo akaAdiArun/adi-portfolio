@@ -1219,6 +1219,13 @@ main .waveInk {
 .greeting b {
   transform: translateY(115%);
 }
+/* The final e overhangs its tightly tracked box. Give the wave canvas
+   room for that overhang and its 2px clip without moving Adi. */
+.greeting b:first-child {
+  --ink-bleed: calc(0.069em + 2px);
+  padding-inline-end: var(--ink-bleed);
+  margin-inline-end: calc(-1 * var(--ink-bleed));
+}
 .greeting em {
   color: var(--accent);
   font-style: normal;
