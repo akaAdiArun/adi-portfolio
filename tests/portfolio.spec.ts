@@ -639,53 +639,63 @@ test('wave texture moves inside stationary type and pauses only with no visible 
   await expect(page.locator('.waveInk, .waveSky')).toHaveCount(0)
 })
 
-test('vertical hero windows travel as a single full-height opening', async ({ page }) => {
+test('one rigid hero window slides into a vacant neighbor at a time', async ({ page }) => {
   await page.goto('./')
   await page.waitForSelector('[data-ready=true]')
   await page.waitForSelector('.intro', { state: 'hidden' })
   const panes = page.locator('.windows mask g rect')
-  await expect(panes).toHaveCount(12)
-  const result = await panes.evaluateAll(async (els) => {
-    const columns = els.length / 2
-    const height = Number(els[0].getAttribute('height'))
-    let up = false,
-      down = false,
-      folded = false
-    // Seek the real animations through both routes, including the rare
-    // slower moves. Total open area alone cannot detect a split window.
-    for (let turn = 0; turn < 60; turn++) {
-      const animations = els.flatMap((el) => el.getAnimations())
-      for (const animation of animations) {
+  for (const mobile of [false, true]) {
+    if (mobile) await page.setViewportSize({ width: 390, height: 820 })
+    await expect(panes).toHaveCount(mobile ? 7 : 10)
+    await panes.evaluateAll(async (els, compact) => {
+      const height = compact ? 90 : 150
+      const positions = () => els.map((el) => new DOMMatrix(getComputedStyle(el).transform))
+      let previous: Element | undefined
+      for (let turn = 0; turn < 60; turn++) {
+        const animations = els.flatMap((el) => el.getAnimations())
+        if (animations.length !== 1) throw new Error('Expected exactly one scheduled slide')
+        const [animation] = animations
         const timing = animation.effect!.getTiming()
+        const seek = (t: number) => {
+          animation.currentTime = Number(timing.delay) + Number(timing.duration) * t
+          return positions()
+        }
         animation.pause()
-        animation.currentTime = Number(timing.delay) + Number(timing.duration) / 2
-      }
-      const partial = new Set<number>()
-      for (const [index, el] of els.entries()) {
-        const m = new DOMMatrix(getComputedStyle(el).transform)
-        if (m.d > 0 && m.d < 1) {
-          const column = index % columns
-          if (partial.has(column)) throw new Error(`Split hero window in column ${column} on turn ${turn}`)
-          partial.add(column)
-          folded = true
+        const start = seek(0)
+        const end = seek(1)
+        const moved = start.flatMap((m, i) => (m.e !== end[i].e || m.f !== end[i].f ? [i] : []))
+        if (moved.length !== 1) throw new Error('Expected one translating window')
+        const [i] = moved
+        const from = start[i],
+          to = end[i]
+        if (previous === els[i]) throw new Error('Immediately reversed the previous slide')
+        previous = els[i]
+        const dx = Math.abs(to.e - from.e),
+          dy = Math.abs(to.f - from.f)
+        if (!(dx === 100 && dy === 0) && !(dx === 0 && dy === height))
+          throw new Error('Window skipped a cell or moved diagonally')
+        if (start.some((m) => m.e === to.e && m.f === to.f)) throw new Error('Destination occupied')
+        for (const t of [0.25, 0.5, 0.75]) {
+          const frame = seek(t)
+          if (frame.some((m) => m.a !== 1 || m.d !== 1 || m.b !== 0 || m.c !== 0))
+            throw new Error('Window changed shape')
+          const m = frame[i]
+          if (compact ? m.f === 90 : m.e >= 200 && m.e <= 300) throw new Error('Center moved')
+          if (t === 0.5 && (m.e !== (from.e + to.e) / 2 || m.f !== (from.f + to.f) / 2))
+            throw new Error('Window did not travel through the midpoint')
         }
-        if (m.f > 0 && m.f < height && m.d === 1) {
-          if (index < columns) down = true
-          else up = true
-        }
+        await new Promise<void>((resolve) => {
+          animation.addEventListener('finish', () => resolve(), { once: true })
+          animation.finish()
+        })
+        if (positions().some((m, j) => m.e !== end[j].e || m.f !== end[j].f))
+          throw new Error('Window jumped on landing')
       }
-      await new Promise<void>((resolve) => {
-        const trailing = animations.find((a) => a.onfinish)!
-        trailing.addEventListener('finish', () => resolve(), { once: true })
-        animations.forEach((a) => a.finish())
-      })
-    }
-    return { up, down, folded }
-  })
-  expect(result).toEqual({ up: true, down: true, folded: true })
+    }, mobile)
+  }
 })
 
-test('peripheral pane folds, occupancy, pause, offscreen and reduced motion', async ({ page }) => {
+test('peripheral pane slides, occupancy, pause, offscreen and reduced motion', async ({ page }) => {
   await page.goto('./')
   await page.waitForSelector('[data-ready=true]')
   await page.waitForSelector('.intro', { state: 'hidden' })
@@ -708,12 +718,10 @@ test('peripheral pane folds, occupancy, pause, offscreen and reduced motion', as
   // opening areas below using the scale of each SVG rectangle.
   expect(first.coverage).toBeGreaterThan(0.15)
   expect(first.coverage).toBeLessThan(0.21)
-  await expect(panes).toHaveCount(12)
-  // A slide hands its opening to a new rect when it lands. Sampling element
-  // IDs across slow Playwright round trips can also span multiple moves.
-  // Inspect the actual animation intervals on each browser paint instead.
+  await expect(panes).toHaveCount(10)
+  // Inspect actual motion intervals on every browser paint.
   const { peak, centerMoved, areaError } = await panes.evaluateAll(async (els) => {
-    const center = [2, 3, 8, 9]
+    const center = [1, 2, 7, 8]
     const transforms = () => els.map((el) => getComputedStyle(el).transform)
     const initial = transforms()
     const start = performance.now()
@@ -743,15 +751,16 @@ test('peripheral pane folds, occupancy, pause, offscreen and reduced motion', as
   expect(centerMoved).toBe(false)
   expect(areaError).toBeLessThan(0.0001)
   const visible = () =>
-    panes.evaluateAll(
-      (els) =>
-        els.reduce((area, el) => {
-          const m = new DOMMatrix(getComputedStyle(el).transform)
-          return area + m.a * m.d * Number(el.getAttribute('height'))
-        }, 0) / els.reduce((area, el) => area + Number(el.getAttribute('height')), 0),
-    )
-  expect(peak).toBeGreaterThan(0)
-  expect(peak).toBeLessThanOrEqual(2)
+    panes.evaluateAll((els) => {
+      const { width, height } = els[0].closest('svg')!.viewBox.baseVal
+      const open = els.reduce((area, el) => {
+        const m = new DOMMatrix(getComputedStyle(el).transform)
+        return area + m.a * m.d * Number(el.getAttribute('width')) * Number(el.getAttribute('height'))
+      }, 0)
+      return open / (width * height)
+    })
+  expect(await visible()).toBeCloseTo(10 / 12, 4)
+  expect(peak).toBe(1)
   const second = await capture('apertures-rearranged')
   let closed = 0,
     opened = 0
@@ -790,10 +799,10 @@ test('peripheral pane folds, occupancy, pause, offscreen and reduced motion', as
     )
     .toBe(true)
   await page.setViewportSize({ width: 390, height: 820 })
-  await expect(panes).toHaveCount(9)
+  await expect(panes).toHaveCount(7)
   const mobile = await state()
   await expect.poll(state).not.toEqual(mobile)
-  expect((await state()).slice(3, 6)).toEqual(mobile.slice(3, 6))
+  expect((await state()).slice(2, 5)).toEqual(mobile.slice(2, 5))
   expect(await visible()).toBeCloseTo(0.8, 4)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(page.locator('.field canvas')).toHaveCount(0)

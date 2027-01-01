@@ -822,11 +822,7 @@ h2 span,
 }
 .windows mask g rect {
   transform-box: fill-box;
-  transform-origin: left top;
   shape-rendering: crispEdges;
-}
-.windows mask g rect:nth-child(even) {
-  transform-origin: right bottom;
 }
 @media (hover: hover) {
   .stage:hover .windows {

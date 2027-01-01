@@ -30,7 +30,7 @@ The [Pages Router](src/pages) renders HTML for the homepage and each case study 
 
 The Rapier WebAssembly module advances a zero-gravity world at a fixed 60 Hz physics step. Damped impulses and torque keep each body moving independently. Compound colliders follow the shapes of the rings. A render pass captures the scene without glass so the glass shader can sample the surroundings for refraction, Fresnel reflections and color separation.
 
-Each pane reserves an empty neighboring cell before it moves. Panes can also fold away and reopen. The mask pauses when the stage is offscreen or the document is hidden. Hovering or touching the stage reveals the full scene.
+One full-size window at a time slides into a randomly chosen adjacent vacancy along the edges. The center stays open. The mask pauses when the stage is offscreen or the document is hidden. Hovering or touching the stage reveals the full scene.
 
 <details>
 <summary>View the unmasked WebGL scene</summary>

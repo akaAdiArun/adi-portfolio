@@ -1,15 +1,17 @@
-// Each path carries one opening in the paper. Keep the two central
-// columns clear on desktop and the taller middle row clear on phones.
-function layout(columns: number, rows: number[], paths: number[][]) {
-  const heights = rows.flatMap((height) => Array(columns).fill(height) as number[])
-  const positions = heights.map((_, cell) => {
-    const y = rows.slice(0, Math.floor(cell / columns)).reduce((a, b) => a + b, 0)
-    return `translate(${100 * (cell % columns)}%, ${y}px)`
+// Each peripheral region has one empty cell. The middle columns on
+// desktop and the taller middle row on phones never enter the move list.
+function layout(columns: number, rows: number[], regions: number[][]) {
+  const gaps = regions.map(([first]) => first)
+  const positions = rows.flatMap((_, row) => {
+    const y = rows.slice(0, row).reduce((a, b) => a + b, 0)
+    return Array.from({ length: columns }, (_, column) => `translate(${100 * column}%, ${y}px)`)
   })
-  const initial = positions.map((position, cell) =>
-    paths.some(([gap]) => gap === cell) ? position + ' scaleY(0)' : position,
-  )
-  return { columns, paths, heights, positions, initial }
+  // Only render the open windows. Each SVG rectangle keeps its own size
+  // and identity when it lands, including across successive slides.
+  const cells = positions.map((_, i) => i).filter((i) => !gaps.includes(i))
+  const initial = cells.map((i) => positions[i])
+  const heights = cells.map((i) => rows[Math.floor(i / columns)])
+  return { columns, regions, positions, cells, gaps, initial, heights }
 }
 
 export const wideWindows = layout(
@@ -29,57 +31,52 @@ export const compactWindows = layout(
   ],
 )
 
-export function animatePanes(root: SVGGElement, { columns, paths, positions, initial }: typeof wideWindows) {
+export function animatePanes(root: SVGGElement, layout: typeof wideWindows) {
+  const { columns, regions, positions, initial } = layout
   const panes = Array.from(root.children) as SVGRectElement[]
-  const gaps = paths.map(() => 0)
-  const direction = paths.map(() => 1)
+  const cells = [...layout.cells]
+  const gaps = [...layout.gaps]
   const between = (min: number, max: number) => min + Math.random() * (max - min)
-  let animations: Animation[] = []
+  let animation: Animation
   let playing = false
-  let turn = 0
+  let lastPane = -1
+  let lastRegion = -1
+  let streak = 0
 
   function advance() {
-    const lead = turn % paths.length
-    const longMove = turn % 5 === 3
-    const pair = !longMove && turn % 3 === 0
-    const delay = turn === 0 ? 850 : between(630, 1050)
-    const duration = longMove ? between(3200, 3900) : between(2200, 2650)
-    const shut = ' scaleY(0)'
-    animations = []
-    const moves = (pair ? [lead, 1 - lead] : [lead]).map((index, order) => {
-      const path = paths[index]
-      const start = gaps[index]
-      // The desktop paths loop around a corner. On a narrow screen
-      // bounce along the edge without ever crossing the center row.
-      if (path.length === 3 && (start === 0 || start === 2)) direction[index] = start === 0 ? 1 : -1
-      const end = (start + direction[index] + path.length) % path.length
-      const cell = path[end]
-      const gap = path[start]
-      // Folding stacked windows splits the opening into two strips.
-      // Slide vertically at full height, even on the slower beats.
-      const fold = longMove && Math.floor(cell / columns) === Math.floor(gap / columns)
-      const from = positions[cell]
-      const to = positions[gap]
-      const timing: KeyframeAnimationOptions = {
-        duration,
-        delay: delay + order * 440,
+    // Pick a shared edge, never a diagonal. Avoid immediately undoing
+    // the last slide or letting one side monopolize the sequence.
+    const moves = regions.flatMap((region, side) => {
+      if (side === lastRegion && streak === 2) return []
+      const to = gaps[side]
+      return region.flatMap((from) => {
+        const dx = Math.abs((from % columns) - (to % columns))
+        const dy = Math.abs(Math.floor(from / columns) - Math.floor(to / columns))
+        if (dx + dy !== 1) return []
+        const index = cells.indexOf(from)
+        return index === lastPane ? [] : [{ side, from, to, index }]
+      })
+    })
+    const { side, from, to, index } = moves[Math.floor(Math.random() * moves.length)]
+    const pane = panes[index]
+    animation = pane.animate(
+      { transform: [positions[from], positions[to]] },
+      {
+        duration: between(2200, 2650),
+        delay: lastPane === -1 ? 850 : between(1100, 2000),
         easing: 'cubic-bezier(.42,0,.58,1)',
         fill: 'both',
-      }
-      animations.push(panes[cell].animate({ transform: [from, fold ? from + shut : to] }, timing))
-      if (fold) animations.push(panes[gap].animate({ transform: [to + shut, to] }, timing))
-      return () => {
-        panes[cell].style.transform = from + shut
-        panes[gap].style.transform = to
-        gaps[index] = end
-      }
-    })
-    if (!playing) animations.forEach((animation) => animation.pause())
-    // Commit after the trailing pane lands, before clearing the fills.
-    animations[animations.length - 1].onfinish = () => {
-      moves.forEach((commit) => commit())
-      turn++
-      animations.forEach((animation) => animation.cancel())
+      },
+    )
+    if (!playing) animation.pause()
+    animation.onfinish = () => {
+      pane.style.transform = positions[to]
+      cells[index] = to
+      gaps[side] = from
+      lastPane = index
+      streak = side === lastRegion ? streak + 1 : 1
+      lastRegion = side
+      animation.cancel()
       advance()
     }
   }
@@ -88,18 +85,13 @@ export function animatePanes(root: SVGGElement, { columns, paths, positions, ini
   return {
     setPlaying(value: boolean) {
       playing = value
-      animations.forEach((animation) => {
-        if (animation.playState !== 'finished') {
-          if (playing) animation.play()
-          else animation.pause()
-        }
-      })
+      if (animation.playState === 'finished') return
+      if (playing) animation.play()
+      else animation.pause()
     },
     dispose() {
-      animations.forEach((animation) => {
-        animation.onfinish = null
-        animation.cancel()
-      })
+      animation.onfinish = null
+      animation.cancel()
       initial.forEach((transform, index) => {
         panes[index].style.transform = transform
       })
