@@ -160,14 +160,16 @@ export default function Hero() {
   const { columns, heights, initial } = windows
   const panes = useRef<ReturnType<typeof animatePanes> | null>(null)
   useEffect(() => {
-    if (!live || !mask.current) return
-    const controller = animatePanes(mask.current, windows)
+    // Keep the mobile mask still, including on phones rotated to the wide
+    // layout. The scene and the touch reveal have independent lifecycles.
+    if (!live || compact || !mask.current || matchMedia('(pointer: coarse) and (hover: none)').matches) return
+    const controller = animatePanes(mask.current, wideWindows)
     panes.current = controller
     return () => {
       controller.dispose()
       panes.current = null
     }
-  }, [live, windows])
+  }, [live, compact])
   useEffect(() => {
     panes.current?.setPlaying(active)
   }, [active, columns])
@@ -187,7 +189,7 @@ export default function Hero() {
         ref={box}
         className="stage"
         role="img"
-        aria-label="Floating cobalt and crimson, glass, graphite and aluminium forms behind moving windows"
+        aria-label="Floating cobalt and crimson, glass, graphite and aluminium forms behind geometric windows"
       >
         <div className="sceneCrop">
           <div className="field">

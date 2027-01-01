@@ -721,60 +721,84 @@ test('wave texture moves inside stationary type and pauses only with no visible 
   await expect(page.locator('.waveInk, .waveSky')).toHaveCount(0)
 })
 
-test('one rigid hero window slides into a vacant neighbor at a time', async ({ page }) => {
+test('one desktop hero window slides into a vacant neighbor at a time', async ({ page }) => {
   await page.goto('./')
   await page.waitForSelector('[data-ready=true]')
   await page.waitForSelector('.intro', { state: 'hidden' })
   const panes = page.locator('.windows mask g rect')
-  for (const mobile of [false, true]) {
-    if (mobile) await page.setViewportSize({ width: 390, height: 820 })
-    await expect(panes).toHaveCount(mobile ? 7 : 10)
-    await panes.evaluateAll(async (els, compact) => {
-      const height = compact ? 90 : 150
-      const positions = () => els.map((el) => new DOMMatrix(getComputedStyle(el).transform))
-      let previous: Element | undefined
-      for (let turn = 0; turn < 60; turn++) {
-        const animations = els.flatMap((el) => el.getAnimations())
-        if (animations.length !== 1) throw new Error('Expected exactly one scheduled slide')
-        const [animation] = animations
-        const timing = animation.effect!.getTiming()
-        const seek = (t: number) => {
-          animation.currentTime = Number(timing.delay) + Number(timing.duration) * t
-          return positions()
-        }
-        animation.pause()
-        const start = seek(0)
-        const end = seek(1)
-        const moved = start.flatMap((m, i) => (m.e !== end[i].e || m.f !== end[i].f ? [i] : []))
-        if (moved.length !== 1) throw new Error('Expected one translating window')
-        const [i] = moved
-        const from = start[i],
-          to = end[i]
-        if (previous === els[i]) throw new Error('Immediately reversed the previous slide')
-        previous = els[i]
-        const dx = Math.abs(to.e - from.e),
-          dy = Math.abs(to.f - from.f)
-        if (!(dx === 100 && dy === 0) && !(dx === 0 && dy === height))
-          throw new Error('Window skipped a cell or moved diagonally')
-        if (start.some((m) => m.e === to.e && m.f === to.f)) throw new Error('Destination occupied')
-        for (const t of [0.25, 0.5, 0.75]) {
-          const frame = seek(t)
-          if (frame.some((m) => m.a !== 1 || m.d !== 1 || m.b !== 0 || m.c !== 0))
-            throw new Error('Window changed shape')
-          const m = frame[i]
-          if (compact ? m.f === 90 : m.e >= 200 && m.e <= 300) throw new Error('Center moved')
-          if (t === 0.5 && (m.e !== (from.e + to.e) / 2 || m.f !== (from.f + to.f) / 2))
-            throw new Error('Window did not travel through the midpoint')
-        }
-        await new Promise<void>((resolve) => {
-          animation.addEventListener('finish', () => resolve(), { once: true })
-          animation.finish()
-        })
-        if (positions().some((m, j) => m.e !== end[j].e || m.f !== end[j].f))
-          throw new Error('Window jumped on landing')
+  await expect(panes).toHaveCount(10)
+  await panes.evaluateAll(async (els) => {
+    const height = 150
+    const positions = () => els.map((el) => new DOMMatrix(getComputedStyle(el).transform))
+    let previous: Element | undefined
+    for (let turn = 0; turn < 60; turn++) {
+      const animations = els.flatMap((el) => el.getAnimations())
+      if (animations.length !== 1) throw new Error('Expected exactly one scheduled slide')
+      const [animation] = animations
+      const timing = animation.effect!.getTiming()
+      const seek = (t: number) => {
+        animation.currentTime = Number(timing.delay) + Number(timing.duration) * t
+        return positions()
       }
-    }, mobile)
-  }
+      animation.pause()
+      const start = seek(0)
+      const end = seek(1)
+      const moved = start.flatMap((m, i) => (m.e !== end[i].e || m.f !== end[i].f ? [i] : []))
+      if (moved.length !== 1) throw new Error('Expected one translating window')
+      const [i] = moved
+      const from = start[i],
+        to = end[i]
+      if (previous === els[i]) throw new Error('Immediately reversed the previous slide')
+      previous = els[i]
+      const dx = Math.abs(to.e - from.e),
+        dy = Math.abs(to.f - from.f)
+      if (!(dx === 100 && dy === 0) && !(dx === 0 && dy === height))
+        throw new Error('Window skipped a cell or moved diagonally')
+      if (start.some((m) => m.e === to.e && m.f === to.f)) throw new Error('Destination occupied')
+      for (const t of [0.25, 0.5, 0.75]) {
+        const frame = seek(t)
+        if (frame.some((m) => m.a !== 1 || m.d !== 1 || m.b !== 0 || m.c !== 0))
+          throw new Error('Window changed shape')
+        const m = frame[i]
+        if (m.e >= 200 && m.e <= 300) throw new Error('Center moved')
+        if (t === 0.5 && (m.e !== (from.e + to.e) / 2 || m.f !== (from.f + to.f) / 2))
+          throw new Error('Window did not travel through the midpoint')
+      }
+      await new Promise<void>((resolve) => {
+        animation.addEventListener('finish', () => resolve(), { once: true })
+        animation.finish()
+      })
+      if (positions().some((m, j) => m.e !== end[j].e || m.f !== end[j].f))
+        throw new Error('Window jumped on landing')
+    }
+  })
+})
+
+test.describe('mobile hero', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+  test('windows stay fixed in portrait and landscape while the scene moves', async ({ page }) => {
+    await page.goto('./')
+    await expect(page.locator('.intro')).toBeHidden()
+    await expect(page.locator('.field [data-ready=true]')).toBeVisible()
+    const panes = page.locator('.windows mask g rect')
+    const stage = page.locator('.stage')
+    const geometry = () => panes.evaluateAll((els) => els.map((el) => getComputedStyle(el).transform))
+    for (const [width, height, count] of [
+      [390, 844, 7],
+      [844, 390, 10],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await expect(panes).toHaveCount(count)
+      await stage.scrollIntoViewIfNeeded()
+      await expect(page.locator('.windows')).toHaveCSS('opacity', '1')
+      const start = await geometry()
+      const frame = await stage.screenshot()
+      await page.waitForTimeout(1600)
+      expect(await geometry()).toEqual(start)
+      expect(await panes.evaluateAll((els) => els.flatMap((el) => el.getAnimations()).length)).toBe(0)
+      expect(frame.equals(await stage.screenshot())).toBe(false)
+    }
+  })
 })
 
 test('peripheral pane slides, occupancy, pause, offscreen and reduced motion', async ({ page }) => {
@@ -883,9 +907,14 @@ test('peripheral pane slides, occupancy, pause, offscreen and reduced motion', a
   await page.setViewportSize({ width: 390, height: 820 })
   await expect(panes).toHaveCount(7)
   const mobile = await state()
-  await expect.poll(state).not.toEqual(mobile)
-  expect((await state()).slice(2, 5)).toEqual(mobile.slice(2, 5))
+  await page.waitForTimeout(1400)
+  expect(await state()).toEqual(mobile)
+  expect(await panes.evaluateAll((els) => els.flatMap((el) => el.getAnimations()).length)).toBe(0)
   expect(await visible()).toBeCloseTo(0.8, 4)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(panes).toHaveCount(10)
+  const desktop = await state()
+  await expect.poll(state).not.toEqual(desktop)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(page.locator('.field canvas')).toHaveCount(0)
   await expect
