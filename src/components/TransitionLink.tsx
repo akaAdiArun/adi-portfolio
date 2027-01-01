@@ -1,4 +1,4 @@
-import { holdScroll, installScroll, traceNavigation } from './scroll'
+import { contractedScale, holdScroll, installScroll, traceNavigation } from './scroll'
 import Link from 'next/link'
 import Router from 'next/router'
 import { gsap } from 'gsap'
@@ -57,7 +57,7 @@ export function PageTransitions({ children }: { children: ReactNode }) {
       const amount = run.amount
       const y = scrollY
       const height = document.documentElement.clientHeight
-      const scale = 1 - 0.3 * amount
+      const scale = 1 - (1 - contractedScale) * amount
       viewport.style.transformOrigin = '50% ' + (y + height / 2) + 'px'
       viewport.style.clipPath =
         'inset(' + y + 'px 0 calc(100% - ' + (y + height) + 'px) 0 round ' + (22 * amount) / scale + 'px)'

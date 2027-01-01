@@ -93,7 +93,7 @@ test('the contracted frame shows real content on both sides of the route swap', 
   for (const step of ['commit', 'expand']) {
     await page.waitForFunction((key) => !!Reflect.get(window, key), step)
     await expect(page.locator(step === 'commit' ? '.project' : 'article h1').first()).toBeInViewport()
-    expect(await viewport.evaluate((el) => el.getBoundingClientRect().width / innerWidth)).toBeCloseTo(0.7)
+    expect(await viewport.evaluate((el) => el.getBoundingClientRect().width / innerWidth)).toBeCloseTo(0.9)
     const { width, height } = page.viewportSize()!
     // Stay inside the frame, excluding the charcoal surround and header.
     const shot = await page.screenshot({
@@ -123,7 +123,7 @@ test('Particles stays visibly contracted before expansion on an ordinary click',
       if (title) {
         const box = title.getBoundingClientRect()
         const scale = viewport.getBoundingClientRect().width / innerWidth
-        if (scale > 0.701) {
+        if (scale > 0.901) {
           Object.assign(window, { dwell: start === undefined ? 0 : now - start })
           return
         }
@@ -179,7 +179,10 @@ test('mobile viewport contracts around its center, swaps at rest and expands on 
   const samples: { scale: number; opacity: number; article: boolean; rounded: boolean; sky: boolean }[] =
     await page.evaluate(() => Reflect.get(window, 'samples'))
   for (const article of [false, true]) {
-    expect(samples.some((s) => s.article === article && s.scale <= 0.8 && s.rounded)).toBe(true)
+    expect(samples.some((s) => s.article === article && Math.abs(s.scale - 0.9) < 0.001 && s.rounded)).toBe(
+      true,
+    )
+    expect(Math.min(...samples.map((s) => s.scale))).toBeCloseTo(0.9)
   }
   expect(samples.some((s) => s.sky)).toBe(true)
   expect(samples.every((s) => s.opacity === 1)).toBe(true)
@@ -246,12 +249,25 @@ for (const width of [1280, 390]) {
     async ({ page }) => {
       const height = 880
       await page.setViewportSize({ width, height })
+      await page.addInitScript(() => {
+        let minimum = 1
+        const sample = () => {
+          const gate = document.querySelector('.introGate')
+          const ratio = (gate?.getBoundingClientRect().width ?? 0) / innerWidth
+          if (ratio) minimum = Math.min(minimum, ratio)
+          if (document.querySelector('.intro[hidden]')) return
+          requestAnimationFrame(sample)
+        }
+        Object.assign(window, { introScale: () => minimum })
+        requestAnimationFrame(sample)
+      })
       await page.goto('./')
       await expect(page.locator('.intro')).toBeHidden()
+      expect(await page.evaluate(() => Reflect.get(window, 'introScale')())).toBeCloseTo(0.9)
       const heading = page.locator('.closing h2')
       const art = page.locator('.closingArt')
       const place = (top: number) =>
-        art.evaluate((el, y) => {
+        page.locator('.closingTrack').evaluate((el, y) => {
           scrollBy({ top: el.getBoundingClientRect().top - y, behavior: 'instant' })
         }, top)
       await expect(art.locator('canvas')).toHaveCount(0)
@@ -274,14 +290,14 @@ for (const width of [1280, 390]) {
       await heading.evaluate((el) => {
         const sides = new Set<number>()
         const tracker = new MutationObserver(() => {
-          for (const letter of el.querySelectorAll<HTMLElement>('i')) {
-            const offset = parseFloat(letter.style.left)
-            if (offset && parseFloat(letter.style.opacity) > 0) sides.add(Math.sign(offset))
+          for (const word of el.querySelectorAll<HTMLElement>('i')) {
+            const offset = new DOMMatrixReadOnly(getComputedStyle(word).transform).m41
+            if (offset && parseFloat(word.style.opacity) > 0) sides.add(Math.sign(offset))
           }
           if (sides.size === 2) tracker.disconnect()
         })
         tracker.observe(el, { attributes: true, subtree: true, attributeFilter: ['style'] })
-        Reflect.set(window, 'letterSides', sides)
+        Reflect.set(window, 'wordSides', sides)
       })
 
       // Both side strips are clear of navigation, text, and the footer. Two
@@ -307,18 +323,37 @@ for (const width of [1280, 390]) {
       const first = await rails()
       expect(first.filter((v) => v < 155).length).toBeGreaterThan(250)
       await page.mouse.wheel(0, -95)
-      await expect.poll(() => page.evaluate(() => Reflect.get(window, 'letterSides').size)).toBe(2)
+      await expect.poll(() => page.evaluate(() => Reflect.get(window, 'wordSides').size)).toBe(2)
       await expect
         .poll(() =>
           heading.evaluate((el) =>
             Array.from(el.querySelectorAll<HTMLElement>('i, span')).every(
-              (letter) => !letter.style.left && getComputedStyle(letter).opacity === '1',
+              (word) => !word.style.transform && getComputedStyle(word).opacity === '1',
             ),
           ),
         )
         .toBe(true)
       await expect(heading).toHaveCSS('transform', 'none')
       await expect(heading).toHaveCSS('opacity', '1')
+      // Re-enter from above. The centered heading stays fixed as its
+      // words approach the reader's plane over multiple wheel steps.
+      await place(height * 1.2)
+      const opacity = () =>
+        heading
+          .locator('i')
+          .evaluateAll(
+            (words) =>
+              words.reduce((sum, word) => sum + Number(getComputedStyle(word).opacity), 0) / words.length,
+          )
+      await expect.poll(opacity).toBe(0)
+      await place(-15)
+      await expect.poll(opacity).toBeGreaterThan(0.15)
+      expect(await opacity()).toBeLessThan(0.8)
+      const center = (await heading.boundingBox())!.y
+      await page.mouse.wheel(0, height * 0.56)
+      await expect.poll(opacity).toBeGreaterThan(0.83)
+      expect((await heading.boundingBox())!.y).toBeCloseTo(center, 0)
+      await expect.poll(opacity).toBe(1)
       await expect(heading).toHaveCSS('clip-path', 'none')
       await expect(heading.locator('canvas.waveInk')).toBeInViewport()
       await expect(heading).toBeInViewport({ ratio: 1 })

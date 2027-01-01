@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { alignHomeReload } from './scroll'
+import { alignHomeReload, contractedScale } from './scroll'
 import { observeScene } from './sceneReadiness'
 import { profile } from '@/content'
 import { gsap } from 'gsap'
@@ -47,7 +47,7 @@ export function Intro() {
     let w = el.clientWidth
     let h = el.clientHeight
     const frame = () => {
-      const inset = aperture.amount * 0.15
+      const inset = (aperture.amount * (1 - contractedScale)) / 2
       const r = aperture.amount * 22
       const x = w * inset,
         y = h * inset
@@ -101,7 +101,7 @@ export function Intro() {
         duration: 0.68,
         ease: 'power3.inOut',
       })
-      .to(select('.introType'), { scale: 0.7, duration: 0.68, ease: 'power3.inOut' }, '<')
+      .to(select('.introType'), { scale: contractedScale, duration: 0.68, ease: 'power3.inOut' }, '<')
       .to(select('.introMark'), { opacity: 0, duration: 0.22 }, '<')
       .call(
         () => {

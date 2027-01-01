@@ -3,6 +3,9 @@ import { gsap } from 'gsap'
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger'
 import Lenis from 'lenis'
 
+// The opening greeting and route changes share the same viewport framing.
+export const contractedScale = 0.9
+
 let lenis: Lenis | undefined
 let locked = false
 let trace = false

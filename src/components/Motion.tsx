@@ -16,42 +16,65 @@ export function Motion({ pageKey }: { pageKey: string }) {
     window.dispatchEvent(new Event('page-apertures'))
     const motion = gsap.matchMedia()
     const setup = () => {
-      // The closing line finishes even if the reader stops or reverses.
-      const closing = document.querySelector<HTMLElement>('.closing h2')
-      if (closing) {
-        const letters = closing.querySelectorAll<HTMLElement>('i, span')
-        // Read the actual balanced lines at entry. Inline positioning keeps
-        // kerning, wrapping and the shared ink canvas intact during the reveal.
-        gsap.set(letters, { opacity: 0 })
-        const reveal = gsap.timeline({
-          scrollTrigger: { trigger: closing, start: 'top bottom', once: true },
-        })
-        let offsets: string[] = []
-        reveal.call(() => {
-          const box = closing.getBoundingClientRect()
-          offsets = Array.from(letters, (letter) => {
-            const glyph = letter.getBoundingClientRect()
-            const side = (glyph.left + glyph.width / 2 - box.left) / box.width - 0.5
-            return side * 2.35 + 'em'
-          })
-        })
-        reveal.fromTo(
-          letters,
+      const track = document.querySelector<HTMLElement>('.closingTrack')
+      if (track) {
+        const heading = track.querySelector<HTMLElement>('h2')!
+        const words = heading.querySelectorAll<HTMLElement>('i')
+        // Work outwards from the actual balanced lines. Layout offsets
+        // ignore the 3D transforms, even on a refresh halfway through.
+        const reveal = gsap.fromTo(
+          words,
           {
-            left: (index) => offsets[index],
+            transformPerspective: 950,
+            x: (_, word: HTMLElement) =>
+              (word.offsetLeft + (word.offsetWidth - heading.offsetWidth) / 2) * 0.67,
+            y: (_, word: HTMLElement) =>
+              (word.offsetTop + (word.offsetHeight - heading.offsetHeight) / 2) * 0.58,
+            z: (i) => 325 + 72 * Math.cos(i * 2.4),
+            rotationX: (i) => 38 * Math.cos(i * 2.1),
             opacity: 0,
           },
           {
-            left: '0em',
+            z: 0,
+            rotationX: 0,
+            x: 0,
+            y: 0,
             opacity: 1,
-            duration: 0.84,
-            stagger: { amount: 0.18, from: 'center' },
-            ease: 'power2.out',
-            immediateRender: false,
-            clearProps: 'left,opacity',
+            ease: 'power1.out',
+            stagger: { amount: 0.42, from: 'center' },
+            duration: 2.15,
+            paused: true,
+            clearProps: 'transform,opacity',
           },
-          0,
         )
+        // Scroll drives the assembly. When the visitor rests midway, let
+        // the same tween finish without ever scrubbing back to hidden type.
+        const finish = gsap.delayedCall(0.55, () => reveal.play()).pause()
+        const playhead = { value: 0 }
+        gsap.to(playhead, {
+          value: 1,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: track,
+            start: 'top 34%',
+            end: 'top -85%',
+            scrub: 0.42,
+            onRefresh: () => reveal.invalidate().progress(reveal.progress()),
+          },
+          onUpdate(this: gsap.core.Tween) {
+            if (!this.scrollTrigger?.progress || playhead.value <= reveal.progress()) return
+            reveal.pause().progress(playhead.value)
+            finish.restart(true)
+          },
+        })
+        ScrollTrigger.create({
+          trigger: track,
+          start: 'top bottom',
+          onLeaveBack() {
+            finish.pause()
+            reveal.pause(0)
+          },
+        })
       }
       document.querySelectorAll<HTMLElement>('[data-assemble]').forEach((title) => {
         gsap.fromTo(
