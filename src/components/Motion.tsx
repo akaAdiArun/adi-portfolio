@@ -28,15 +28,35 @@ export function Motion({ pageKey }: { pageKey: string }) {
           scrollTrigger: { trigger: closing, start: 'top bottom', once: true },
         })
       }
-      document.querySelectorAll<HTMLElement>('[data-assemble]').forEach((title) => {
-        // Let the biography read as a single block. Short titles have
-        // just a trace of separation between words, all on the same axis.
-        const bio = title.classList.contains('bio')
-        gsap.from(bio ? title : title.querySelectorAll('.word'), {
+      const bio = document.querySelector<HTMLElement>('#about .bio')
+      if (bio) {
+        gsap.fromTo(
+          bio,
+          {
+            scale: 0.82,
+            y: 12,
+            transformOrigin: '50% 40%',
+          },
+          {
+            scale: 1,
+            y: 0,
+            ease: 'sine.inOut',
+            scrollTrigger: {
+              trigger: bio.parentElement,
+              start: 'top 96%',
+              end: 'top 55%',
+              scrub: 0.32,
+              invalidateOnRefresh: true,
+            },
+          },
+        )
+      }
+      document.querySelectorAll<HTMLElement>('[data-assemble]:not(.bio)').forEach((title) => {
+        gsap.from(title.querySelectorAll('.word'), {
           y: 10,
           opacity: 0,
           duration: 0.58,
-          stagger: bio ? 0 : 0.04,
+          stagger: 0.04,
           ease: 'power2.out',
           clearProps: 'transform,opacity',
           scrollTrigger: { trigger: title, start: 'top 93%', once: true },

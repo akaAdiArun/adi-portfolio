@@ -1200,6 +1200,37 @@ section.closing {
 .introType b:last-child {
   font-weight: 610;
 }
+@keyframes signatureRise {
+  from { translate: 0 115%; }
+  to { translate: 0 0; }
+}
+@keyframes firstLight {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(315%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .initializing .signature b {
+    animation: signatureRise .72s cubic-bezier(.16,1,.3,1) backwards;
+  }
+  .initializing .signature b:last-child { animation-delay: .09s; }
+  /* Compositor-only ink while the first WebGL context is being created.
+     The shared field takes over as soon as its canvas has painted. */
+  .initializing :is(.signature b, .number):not(:has(.waveInk)) {
+    position: relative;
+    background: var(--paper);
+    overflow: clip;
+    isolation: isolate;
+  }
+  .initializing :is(.signature b, .number):not(:has(.waveInk))::after {
+    content: '';
+    position: absolute;
+    inset: 0 68% 0 0;
+    background: linear-gradient(115deg, transparent 5%, #505258 48%, transparent 92%);
+    mix-blend-mode: lighten;
+    animation: firstLight 1.35s ease-in-out infinite;
+    pointer-events: none;
+  }
+}
 .greeting b {
   transform: translateY(115%);
 }

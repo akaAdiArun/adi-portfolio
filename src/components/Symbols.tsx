@@ -1,4 +1,4 @@
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import {
   Physics,
   RigidBody,
@@ -88,6 +88,16 @@ function Medallion({ index, radius }: { index: number; radius: number }) {
 // seven rigid bodies below the crop instead of allocating on a timer.
 function Toss({ active }: { active: boolean }) {
   const canvas = useThree((s) => s.gl.domElement)
+  // At the footer only a strip of the closing scene may still be on
+  // screen. Keep its physics continuous but shade only that strip.
+  useFrame(({ gl, size }) => {
+    const box = canvas.getBoundingClientRect()
+    const bottom = Math.max(0, Math.floor(box.bottom - innerHeight))
+    const top = Math.min(size.height, Math.ceil(box.bottom))
+    const height = Math.max(0, top - bottom)
+    gl.setScissorTest(active && height < size.height)
+    if (active && height < size.height) gl.setScissor(0, bottom, size.width, height)
+  })
   const invalidate = useThree((s) => s.invalidate)
   // Inside the physics Suspense boundary, draw a real frame on demand to
   // upload textures and compile materials without advancing the simulation.

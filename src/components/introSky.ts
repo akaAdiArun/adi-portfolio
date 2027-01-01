@@ -1,5 +1,16 @@
 import { filmGrain, skyField, waveRegion, waveTime } from './studio'
 
+// Reuse the compositor's capability check instead of creating and losing
+// another GPU context on the critical path to the first scene.
+let available: boolean | undefined
+export function supportsScene() {
+  if (available !== undefined) return available
+  const probe = document.createElement('canvas').getContext('webgl2')
+  available = !!probe
+  probe?.getExtension('WEBGL_lose_context')?.loseContext()
+  return available
+}
+
 // Snap both edges, as the compositor does. Rounding just the height can
 // stretch the grain by one row when a footer starts on a fractional pixel.
 function pixels(box: DOMRectReadOnly, scale: number) {
@@ -27,6 +38,7 @@ function aperture(host: HTMLElement) {
   if (!ctx) return
   const intro = host.closest('.intro')
   const greeting = host.closest('.greeting')
+  const scales = greeting || host.classList.contains('bio')
   let previous: DOMRectReadOnly | undefined
   return {
     host,
@@ -54,8 +66,8 @@ function aperture(host: HTMLElement) {
     paint(source: HTMLCanvasElement, crop: ReturnType<typeof pixels>) {
       // The greeting shrinks via CSS. Avoid reallocating its backing store
       // per frame. At rest every output pixel comes from one source pixel.
-      const width = greeting ? Math.round(layer.clientWidth * crop.scale) : crop.width
-      const height = greeting ? Math.round(layer.clientHeight * crop.scale) : crop.height
+      const width = scales ? Math.round(layer.clientWidth * crop.scale) : crop.width
+      const height = scales ? Math.round(layer.clientHeight * crop.scale) : crop.height
       if (layer.width !== width) layer.width = width
       if (layer.height !== height) layer.height = height
       ctx.drawImage(source, crop.left, crop.top, crop.width, crop.height, 0, 0, width, height)
@@ -76,6 +88,7 @@ export function installAtmosphere() {
   canvas.className = 'waveSource'
   canvas.setAttribute('aria-hidden', 'true')
   const gl = canvas.getContext('webgl2', { antialias: false, depth: false, powerPreference: 'low-power' })
+  available = !!gl
   if (!gl) return
   const program = gl.createProgram()
   if (!program) return
@@ -94,12 +107,12 @@ export function installAtmosphere() {
     uniform ivec2 grid;
     out vec3 charcoal;
     void main(){
-      // A pair of triangles per cell. Evaluate only the smooth lighting at
-      // the vertices, then interpolate in high precision across the panel.
-      const ivec2 corners[6]=ivec2[6](ivec2(0,0),ivec2(1,0),ivec2(0,1),
-                                       ivec2(0,1),ivec2(1,0),ivec2(1,1));
-      int cell=gl_VertexID/6;
-      ivec2 point=ivec2(cell%grid.x,cell/grid.x)+corners[gl_VertexID%6];
+      // One strip per row with a degenerate join. Adjacent cells share
+      // edge vertices, cutting field evaluations by almost two thirds.
+      int stride=2*(grid.x+2);
+      int row=gl_VertexID/stride;
+      int n=clamp(gl_VertexID%stride-1,0,2*grid.x+1);
+      ivec2 point=ivec2(n/2,row+1-(n%2));
       vec2 uv=vec2(point)/vec2(grid);
       charcoal=atmosphere(uv);
       gl_Position=vec4(uv*2.-1.,0.,1.);
@@ -170,7 +183,7 @@ export function installAtmosphere() {
       const columns = Math.ceil(box.width / Math.min(12, innerWidth / 192))
       const rows = Math.ceil(box.height / Math.min(12, innerHeight / 96))
       gl.uniform2i(grid, columns, rows)
-      gl.drawArrays(gl.TRIANGLES, 0, 6 * columns * rows)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 2 * (columns + 2) * rows)
     }
     for (const { target, crop } of updates) target.paint(canvas, crop)
   }

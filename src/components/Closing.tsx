@@ -1,6 +1,7 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { observeScene } from './sceneReadiness'
+import { supportsScene } from './introSky'
 
 const loadSymbols = () => import('./Symbols')
 const Symbols = dynamic(loadSymbols, { ssr: false })
@@ -34,23 +35,13 @@ export function Closing() {
     }, preload.signal)
     let near = false
     let visible = false
-    let supported: boolean | undefined
     function sync() {
       const enabled =
         !motion.matches && !document.hidden && !document.documentElement.classList.contains('initializing')
       play(enabled && visible)
       if (motion.matches) mount(false)
       else if (enabled && (near || visible)) {
-        // A deep link can reach the ending before the hero has mounted.
-        if (supported === undefined) {
-          supported = !!document.querySelector('.field canvas')
-          if (!supported) {
-            const gl = document.createElement('canvas').getContext('webgl2')
-            supported = !!gl
-            gl?.getExtension('WEBGL_lose_context')?.loseContext()
-          }
-        }
-        mount(supported)
+        mount(supportsScene())
       }
     }
     // Prepare on approach in either direction. Retain the sleeping

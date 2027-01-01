@@ -61,6 +61,8 @@ function Bodies({ active, ready, lost }: Props & { ready: () => void }) {
   const glass = useRef<(T.Mesh | null)[]>([])
   const bodies = useRef<(RapierRigidBody | null)[]>([])
   const started = useRef(false)
+  const compiling = useRef(false)
+  const compiled = useRef(false)
   const rig = useMemo(
     () => ({
       pointer: { value: new T.Vector2(100, 100) },
@@ -154,7 +156,29 @@ function Bodies({ active, ready, lost }: Props & { ready: () => void }) {
       )
     })
   })
-  useFrame(({ scene, camera }) => {
+  useFrame(({ scene, camera, invalidate }) => {
+    // Defer the first synchronous uniform lookup until both refraction and
+    // screen programs have linked, keeping the loader free to paint.
+    if (!compiled.current) {
+      if (!compiling.current) {
+        compiling.current = true
+        gl.setRenderTarget(target)
+        const refraction = gl.compileAsync(scene, camera)
+        gl.setRenderTarget(null)
+        Promise.all([refraction, gl.compileAsync(scene, camera)]).then(() => {
+          compiled.current = true
+          invalidate()
+        }, lost)
+      }
+      return
+    }
+    if (
+      started.current &&
+      (!active ||
+        (document.documentElement.classList.contains('initializing') &&
+          !document.documentElement.classList.contains('revealing')))
+    )
+      return
     // The refraction prepass and the final render use the same screen-space sky.
     if (sky.current) {
       const { uniforms } = sky.current
@@ -179,6 +203,7 @@ function Bodies({ active, ready, lost }: Props & { ready: () => void }) {
     glass.current.forEach((mesh) => {
       if (mesh) mesh.visible = true
     })
+    gl.render(scene, camera)
     if (!started.current) {
       started.current = true
       reportScene('physics')
@@ -187,7 +212,7 @@ function Bodies({ active, ready, lost }: Props & { ready: () => void }) {
         reportScene('frame')
       })
     }
-  })
+  }, 1)
   return (
     <>
       <mesh frustumCulled={false} renderOrder={-1}>

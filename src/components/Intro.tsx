@@ -73,9 +73,9 @@ export function Intro() {
       },
       { signal },
     )
-    const name = gsap
-      .timeline()
-      .from(select('.signature b'), { yPercent: 115, duration: 0.72, stagger: 0.09, ease: 'power4.out' })
+    // The signature starts on the first CSS paint, before hydration. Never
+    // rewind already visible letters when the scene bundle arrives.
+    const started = performance.now()
     // Resource deadlines can open this gate, but only the animation can
     // advance the greeting, contraction and reveal once it has opened.
     const reveal = gsap
@@ -121,7 +121,6 @@ export function Intro() {
       clearInterval(watchdog)
       listeners.abort()
       page.inert = false
-      name.kill()
       reveal.kill()
       gsap.killTweensOf(state)
     }
@@ -145,7 +144,7 @@ export function Intro() {
       count = gsap.to(state, {
         value: target,
         overwrite: true,
-        duration: ready ? Math.max(0.38, 1.22 - name.time()) : 0.5,
+        duration: ready ? Math.max(0.38, 1.22 - (performance.now() - started) * 0.001) : 0.5,
         ease: 'power2.out',
         onUpdate: () => {
           el.style.setProperty('--fraction', String(state.value / 100))
@@ -191,7 +190,6 @@ export function Intro() {
       if (visible >= 8500) return finish('stalled')
       if (revealStart === undefined) {
         if (visible >= countDeadline) {
-          name.progress(1)
           count?.progress(1)
         }
       } else {

@@ -38,6 +38,28 @@ async function fits(page: Page) {
   expect(Math.max(...bounds)).toBeLessThan(4)
 }
 
+test('biography grows as one block and reverses with the scroll position', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('./')
+  await expect(page.locator('.intro')).toBeHidden()
+  const bio = page.locator('#about .bio')
+  await expect(bio).toBeAttached()
+  const scale = () => bio.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a)
+  const moveTo = (ratio: number) =>
+    bio.evaluate((el, y) => {
+      const top = el.parentElement!.getBoundingClientRect().top
+      window.scrollBy({ top: top - innerHeight * y, behavior: 'instant' })
+    }, ratio)
+  await moveTo(0.93)
+  await expect.poll(scale).toBeLessThan(0.86)
+  await moveTo(0.75)
+  await expect.poll(scale).toBeCloseTo(0.91, 1)
+  await moveTo(0.5)
+  await expect.poll(scale).toBeCloseTo(1, 2)
+  await moveTo(0.93)
+  await expect.poll(scale).toBeLessThan(0.86)
+})
+
 test('initialization, physics, window movement, hover and compositing layers', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.addInitScript(() => {
@@ -385,7 +407,7 @@ test('rapid clicks and a history interruption cannot strand or restart the trans
   await uncovered(page)
 })
 
-test('project type inverts through a fine neutral core with a colored fringe and clears on exit', async ({
+test('project type inverts through a neutral core with a colored fringe and clears on exit', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -431,13 +453,15 @@ test('project type inverts through a fine neutral core with a colored fringe and
     )
     const before = await page.screenshot()
     // Sample the same 66px/frame stroke over the letters, then over paper.
-    // The shorter wake should already have cleared the letters at the end.
+    // Give the advected wake time to pass the letters after the turn.
     await stroke(page, [30, y], [426, y], 6)
     const crossing = await raw(await page.screenshot())
     await stroke(page, [492, y], [690, y], 3)
     const shot = await page.screenshot({
       path: test.info().outputPath(red ? 'crimson-xray.png' : 'cobalt-xray.png'),
     })
+    await page.clock.runFor(160)
+    const faded = await raw(await page.screenshot())
     const pixels = await raw(shot),
       base = await raw(before)
     let letters = 0,
@@ -457,7 +481,7 @@ test('project type inverts through a fine neutral core with a colored fringe and
         if (glyphs[i] < 50 && glyphs[i + 2] < 50) {
           const inverted = Math.min(crossing[i], crossing[i + 1], crossing[i + 2])
           if (inverted > 145 && inverted > base[i] + 80) letters++
-          if (lo > 145 && lo > base[i] + 80) lingering++
+          if (Math.min(faded[i], faded[i + 1], faded[i + 2]) > 145 && faded[i] > base[i] + 80) lingering++
         }
         if (base[i] > 230 && hi < 120) paper++
         if (base[i] > 230 && (red ? r - b > 43 && r - g > 55 : b - r > 55 && b - g > 37)) edge++
@@ -470,8 +494,8 @@ test('project type inverts through a fine neutral core with a colored fringe and
     expect(paper).toBeGreaterThan(350)
     expect(edge).toBeGreaterThan(220)
     expect(brown).toBe(0)
-    expect(width / 140).toBeGreaterThan(9)
-    expect(width / 140).toBeLessThan(39)
+    expect(width / 140).toBeGreaterThan(40)
+    expect(width / 140).toBeLessThan(85)
     await settleInk(page)
     await page.mouse.move(-10, -10)
     await expect.poll(async () => before.equals(await page.screenshot()), { timeout: 3900 }).toBe(true)
@@ -484,8 +508,12 @@ test('a fast fluid sweep tapers without repeated wide ridges', async ({ page }) 
   await page.goto('./projects/particles/')
   await page.locator('.intro').waitFor({ state: 'hidden' })
   await freezeFrames(page)
-  // Sample the paper to the right of the title, from the cursor back.
-  const clip = { x: 851, y: 188, width: 300, height: 100 }
+  // Isolate the two composited layers. Measure the whole wake, including
+  // the two narrow lobes that shear away from the centre on a fast pass.
+  await page.addStyleTag({
+    content: 'body::before{content:"";position:fixed;inset:0;background:#f6f6f3;z-index:14}',
+  })
+  const clip = { x: 201, y: 138, width: 950, height: 200 }
   const pixels = async () =>
     sharp(await page.screenshot({ clip }))
       .removeAlpha()
@@ -507,16 +535,18 @@ test('a fast fluid sweep tapers without repeated wide ridges', async ({ page }) 
   // Repeated scallops produce many increases in width along the wake.
   const rises = widths.slice(1, 150).reduce((sum, w, i) => sum + Math.max(0, w - widths[i]), 0)
   console.log('Fluid sweep', { length, head, rises })
-  expect(head).toBeGreaterThan(20)
-  expect(head).toBeLessThan(25)
-  // The centre of the wake should already be translucent 75px behind the tip.
-  const center = (offset: number) => after[3 * (50 * clip.width + 299 - offset) + 1]
+  expect(head).toBeGreaterThan(60)
+  expect(head).toBeLessThan(90)
+  const center = (offset: number) => after[3 * (100 * clip.width + clip.width - 1 - offset) + 1]
   expect(center(4)).toBeLessThan(100)
-  expect(center(75)).toBeGreaterThan(130)
-  expect(center(75)).toBeLessThan(232)
-  expect(length).toBeGreaterThan(110)
-  expect(length).toBeLessThan(220)
+  expect(center(500)).toBeGreaterThan(center(4) + 95)
+  expect(widths[500]).toBeLessThan(head * 0.8)
+  expect(length).toBeGreaterThan(520)
+  expect(length).toBeLessThan(850)
   expect(rises).toBeLessThan(22)
+  await page.clock.runFor(580)
+  const dissipated = await pixels()
+  expect(dissipated[3 * (101 * clip.width - 501) + 1]).toBeGreaterThan(230)
 })
 
 test.describe('visitor clock', () => {
@@ -596,9 +626,7 @@ test('the ring sky uses the document wave clock and viewport coordinates after r
           ]
           resolve(
             Math.max(
-              Math.abs(
-                gl.getUniform(program, time) - Math.floor(Number(document.timeline.currentTime) * 0.03) / 30,
-              ),
+              Math.abs(gl.getUniform(program, time) - Number(document.timeline.currentTime) / 1000),
               ...expected.map((value, i) => Math.abs(value - rect[i])),
             ),
           )

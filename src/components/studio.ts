@@ -124,11 +124,10 @@ void main(){
 }
 `
 
-// All passes see the same document frame, including after an offscreen pause
-// or a route change. Only the slow sky is sampled at 30 Hz, never the physics.
+// Every pass samples the same presentation timestamp, including after an
+// offscreen pause. Keep the fractional frame on high-refresh displays.
 export function waveTime() {
-  const ms = Number(document.timeline.currentTime ?? performance.now())
-  return Math.floor(ms * 0.03) / 30
+  return Number(document.timeline.currentTime ?? performance.now()) * 0.001
 }
 
 // Map the transformed surface to the fixed viewport behind the page. CSS
@@ -163,28 +162,26 @@ float noise(vec2 p){
 }
 vec3 atmosphere(vec2 uv){
   vec2 st=waveRect.xy+uv*waveRect.zw;
-  // Two drifting noise fields bend broad, grazing bands of light.
-  // The same field is seen through the glass and around the intro aperture.
-  float t=waveTime*.51;
-  vec2 p=st*vec2(2.96,.9)+vec2(0.,.045);
-  float swell=noise(p*1.22+vec2(-t*.68,t*.32));
-  float detail=noise(p*2.26+vec2(t*.4,-t*.5));
-  float bend=p.y+.26*sin(2.55*p.x+t+.87*swell)
-            +.12*sin(4.1*p.x-t*1.17)+.31*(swell-.5)+.12*(detail-.5);
-  float wave=bend-.55-.14*sin(t*.72+p.x);
-  float fold=bend-.11+.12*cos(p.x*2.1-t);
-  // A broken return of light across the upper fold also catches the
-  // narrow slices of sky visible in the lettering.
-  float ridge=bend-.89-.085*cos(3.2*p.x+t*.83)-.12*(detail-.5);
-  const float bandWidth=.68;
-  wave/=bandWidth;
-  fold/=bandWidth;
-  float wash=exp(-7.*wave*wave)*(.16+.22*swell);
-  float seam=exp(-112.*wave*wave)*(.31+.27*detail);
-  float echo=exp(-31.*fold*fold)*(.13+.35*detail);
-  float glint=exp(-142.*ridge*ridge)*(.23+.37*(1.-swell));
-  float light=wash+seam+echo+glint+.055*detail;
-  return mix(vec3(.022,.024,.03),vec3(.353,.36,.384),min(1.,light));
+  // Contours of a single warped coordinate stay ordered. The nearest
+  // crest owns the light, so two bands can never add up to a white patch.
+  // A short sweep crosses the signature and meter as soon as they appear.
+  // Its speed eases into the same continuous clock used by the scene.
+  float t=waveTime*.61-1.85*exp(-.82*waveTime);
+  vec2 p=st*vec2(2.84,.93);
+  float swell=noise(p*1.16+vec2(-t*.61,t*.32));
+  float detail=noise(p*2.13+vec2(t*.4,-t*.47));
+  float bend=p.y+.237*sin(2.54*p.x+1.39*t+.78*swell+.85*p.y)
+            +.093*sin(4.1*p.x-t*.88-2.*p.y)+.19*(swell-.5)+.052*(detail-.5);
+  float gap=.343+.062*sin(1.4*p.x-.55*t);
+  float phase=(bend-.49-.085*sin(t+p.x))/gap;
+  float d=fract(phase+.5)-.5;
+  float ribbon=.65*exp(-166.*d*d)+.35*exp(-38.*d*d);
+  float strength=.28+.53*smoothstep(.13,.85,detail)+.13*swell;
+  // Let the dim side of each fold move through small glyphs even when
+  // the narrow crest misses them. Leave the peak luminance unchanged.
+  float flank=.062*(1.+sin(6.2831853*d));
+  float light=mix(flank,strength,ribbon)+.04*detail+.034*swell;
+  return mix(vec3(.022,.024,.03),vec3(.353,.36,.384),light);
 }
 `
 

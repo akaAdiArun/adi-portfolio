@@ -3,6 +3,7 @@ import Image from 'next/image'
 import dynamic from 'next/dynamic'
 import { profile, asset } from '@/content'
 import { reportScene } from './sceneReadiness'
+import { supportsScene } from './introSky'
 import { visitorPlace, type Place } from './visitor'
 import { Arrow } from './Structure'
 import { animatePanes, compactWindows, wideWindows } from './panes'
@@ -122,10 +123,9 @@ export default function Hero() {
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     const update = () => {
       try {
-        const gl = !motion.matches && document.createElement('canvas').getContext('webgl2')
-        enable(!!gl)
+        const gl = !motion.matches && supportsScene()
+        enable(gl)
         if (!gl) reportScene('fallback')
-        if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext()
       } catch {
         enable(false)
         reportScene('fallback')
