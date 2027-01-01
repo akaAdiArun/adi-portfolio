@@ -29,7 +29,7 @@ void main(){
     for(int i=0;i<count;i++){
       vec2 q=uv-splats[i].xy;
       q.x*=view.x/view.y;
-      ink+=vec3(splats[i].zw,10.)*exp(-dot(q,q)/.0014);
+      ink+=vec3(splats[i].zw,10.)*exp(-dot(q,q)/.0012);
     }
     value=vec4(ink,1.);
   }else if(pass==1){

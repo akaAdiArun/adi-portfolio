@@ -160,7 +160,7 @@ float noise(vec2 p){
   f=f*f*(3.-2.*f);
   return mix(mix(random(i),random(i+vec2(1,0)),f.x),mix(random(i+vec2(0,1)),random(i+1.),f.x),f.y);
 }
-vec3 atmosphere(vec2 uv){
+vec3 waveParameters(vec2 uv){
   vec2 st=waveRect.xy+uv*waveRect.zw;
   // Contours of a single warped coordinate stay ordered. The nearest
   // crest owns the light, so two bands can never add up to a white patch.
@@ -174,13 +174,22 @@ vec3 atmosphere(vec2 uv){
             +.093*sin(4.1*p.x-t*.88-2.*p.y)+.19*(swell-.5)+.052*(detail-.5);
   float gap=.343+.062*sin(1.4*p.x-.55*t);
   float phase=(bend-.49-.085*sin(t+p.x))/gap;
+  float strength=.28+.53*smoothstep(.13,.85,detail)+.13*swell;
+  return vec3(phase,strength,.04*detail+.034*swell);
+}
+`
+
+// Interpolate only smooth, unwrapped coordinates. Shaping the narrow
+// highlights before interpolation would expose the triangles as moving ribs.
+export const waveLight = `
+vec3 atmosphere(vec3 parameters){
+  float phase=parameters.x;
   float d=fract(phase+.5)-.5;
   float ribbon=.65*exp(-166.*d*d)+.35*exp(-38.*d*d);
-  float strength=.28+.53*smoothstep(.13,.85,detail)+.13*swell;
   // Let the dim side of each fold move through small glyphs even when
   // the narrow crest misses them. Leave the peak luminance unchanged.
   float flank=.062*(1.+sin(6.2831853*d));
-  float light=mix(flank,strength,ribbon)+.04*detail+.034*swell;
+  float light=mix(flank,parameters.y,ribbon)+parameters.z;
   return mix(vec3(.022,.024,.03),vec3(.353,.36,.384),light);
 }
 `
@@ -194,7 +203,7 @@ float grainAt(vec2 pixel) {
   h=(h^(h>>16u))*2246822519u;
   h=(h^(h>>13u))*3266489917u;
   h^=h>>16u;
-  return (float((h&255u)+((h>>8u)&255u))/255.-1.)*(6.4/255.);
+  return (float((h&255u)+((h>>8u)&255u))/255.-1.)*(5.1/255.);
 }
 `
 
@@ -202,6 +211,7 @@ export const skyFragment = `
 varying vec2 st;
 uniform vec2 wavePixels;
 ${skyField}
+${waveLight}
 ${filmGrain}
 void main(){
   vec2 pixel=(waveRect.xy+st*waveRect.zw)*wavePixels;
@@ -209,6 +219,6 @@ void main(){
   // with less contrast for samples spanning several display pixels.
   vec2 footprint=fwidth(pixel);
   float strength=1.-.38*smoothstep(1.,2.5,max(footprint.x,footprint.y));
-  gl_FragColor=vec4(atmosphere(st)+strength*grainAt(pixel),1.);
+  gl_FragColor=vec4(atmosphere(waveParameters(st))+strength*grainAt(pixel),1.);
 }
 `

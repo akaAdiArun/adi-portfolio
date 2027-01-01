@@ -5,6 +5,7 @@ import { supportsScene } from './introSky'
 
 const loadSymbols = () => import('./Symbols')
 const Symbols = dynamic(loadSymbols, { ssr: false })
+const message = "Let's turn good ideas into working software"
 
 // Keep the real, selectable heading available on a failed chunk or GPU outage.
 class Artwork extends Component<{ children: ReactNode }> {
@@ -83,8 +84,17 @@ export function Closing() {
   }, [])
   return (
     <section className="closing" ref={host}>
-      <h2 data-wave-ink>
-        Let&apos;s turn good ideas into working software<span>.</span>
+      <h2 data-wave-ink aria-label={message + '.'}>
+        {Array.from(message, (char, i) =>
+          char === ' ' ? (
+            ' '
+          ) : (
+            <i key={i} aria-hidden="true">
+              {char}
+            </i>
+          ),
+        )}
+        <span aria-hidden="true">.</span>
       </h2>
       <div className="closingArt" aria-hidden="true" data-active={active}>
         {mounted && (

@@ -6,10 +6,10 @@ export const profile = {
   surname: 'Arunkumar',
   available: true,
   intro:
-    'I build software for everyday workflows, from reviewing invoices to running a kitchen. I studied computer science and business at UVic.',
+    'I build websites and software with an eye for design and a focus on the bottom line. I studied computer science and business at UVic.',
   bio: 'I’m Adithyakrishna Arunkumar, or Adi for short. I’m based in Victoria, British Columbia.',
   story:
-    'I like working on the moments when software has to make a decision. Should an invoice go to review? Did the kitchen already receive that order? My business minor helps me think about what those decisions mean for the person on the other side of the screen.',
+    'I like following a click all the way through a business. What turns a visitor into a customer? What work does that click create for the team behind the scenes? I build both the interface people see and the systems that handle what happens next.',
   education: 'University of Victoria',
   program: 'BSc Computer Science · Business minor',
   status: 'Final exams completed',

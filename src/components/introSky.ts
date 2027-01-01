@@ -1,4 +1,4 @@
-import { filmGrain, skyField, waveRegion, waveTime } from './studio'
+import { filmGrain, skyField, waveLight, waveRegion, waveTime } from './studio'
 
 // Reuse the compositor's capability check instead of creating and losing
 // another GPU context on the critical path to the first scene.
@@ -38,7 +38,7 @@ function aperture(host: HTMLElement) {
   if (!ctx) return
   const intro = host.closest('.intro')
   const greeting = host.closest('.greeting')
-  const scales = greeting || host.classList.contains('bio')
+  const scales = greeting || host.hasAttribute('data-assemble')
   let previous: DOMRectReadOnly | undefined
   return {
     host,
@@ -64,7 +64,7 @@ function aperture(host: HTMLElement) {
       return { box, changed }
     },
     paint(source: HTMLCanvasElement, crop: ReturnType<typeof pixels>) {
-      // The greeting shrinks via CSS. Avoid reallocating its backing store
+      // The greeting and section titles scale. Avoid reallocating their backing stores
       // per frame. At rest every output pixel comes from one source pixel.
       const width = scales ? Math.round(layer.clientWidth * crop.scale) : crop.width
       const height = scales ? Math.round(layer.clientHeight * crop.scale) : crop.height
@@ -105,7 +105,7 @@ export function installAtmosphere() {
     `#version 300 es
     ${skyField}
     uniform ivec2 grid;
-    out vec3 charcoal;
+    out vec3 parameters;
     void main(){
       // One strip per row with a degenerate join. Adjacent cells share
       // edge vertices, cutting field evaluations by almost two thirds.
@@ -114,7 +114,7 @@ export function installAtmosphere() {
       int n=clamp(gl_VertexID%stride-1,0,2*grid.x+1);
       ivec2 point=ivec2(n/2,row+1-(n%2));
       vec2 uv=vec2(point)/vec2(grid);
-      charcoal=atmosphere(uv);
+      parameters=waveParameters(uv);
       gl_Position=vec4(uv*2.-1.,0.,1.);
     }`,
   )
@@ -123,10 +123,11 @@ export function installAtmosphere() {
     `#version 300 es
     precision highp float;
     precision highp int;
-    in vec3 charcoal;
+    in vec3 parameters;
     out vec4 color;
+    ${waveLight}
     ${filmGrain}
-    void main(){ color=vec4(charcoal+grainAt(gl_FragCoord.xy),1.); }`,
+    void main(){ color=vec4(atmosphere(parameters)+grainAt(gl_FragCoord.xy),1.); }`,
   )
   gl.linkProgram(program)
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {

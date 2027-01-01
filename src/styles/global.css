@@ -922,6 +922,10 @@ section.closing {
   text-wrap: balance;
   letter-spacing: -0.065em;
 }
+.closing h2 i {
+  position: relative;
+  font-style: normal;
+}
 .closingArt {
   position: absolute;
   inset: 0;

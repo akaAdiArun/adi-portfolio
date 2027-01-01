@@ -40,9 +40,9 @@ async function samples(page: Page, target: Locator, name: string) {
   await expect(target).toHaveAccessibleName(name)
   await target.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
   await expect(target.locator('canvas.waveInk')).toHaveCount(1)
-  // The biography now grows after it enters. Its bounds can appear stable
+  // The section headings grow after entry. Their bounds can appear stable
   // between slow frames before the scrub has caught up to the centered scroll.
-  if (name === profile.bio) {
+  if (await target.evaluate((el) => el.hasAttribute('data-assemble'))) {
     await expect
       .poll(() => target.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a))
       .toBe(1)
@@ -53,7 +53,7 @@ async function samples(page: Page, target: Locator, name: string) {
         for (let node: Element | null = el; node; node = node.parentElement) {
           if (getComputedStyle(node).opacity !== '1') return false
         }
-        return Array.from(el.querySelectorAll('.word')).every(
+        return Array.from(el.querySelectorAll('.word, .closing h2 > i, .closing h2 > span')).every(
           (word) => getComputedStyle(word).opacity === '1',
         )
       }),

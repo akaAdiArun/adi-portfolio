@@ -38,26 +38,28 @@ async function fits(page: Page) {
   expect(Math.max(...bounds)).toBeLessThan(4)
 }
 
-test('biography grows as one block and reverses with the scroll position', async ({ page }) => {
+test('biography and section titles grow as one block and reverse with scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('./')
   await expect(page.locator('.intro')).toBeHidden()
-  const bio = page.locator('#about .bio')
-  await expect(bio).toBeAttached()
-  const scale = () => bio.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a)
-  const moveTo = (ratio: number) =>
-    bio.evaluate((el, y) => {
-      const top = el.parentElement!.getBoundingClientRect().top
-      window.scrollBy({ top: top - innerHeight * y, behavior: 'instant' })
-    }, ratio)
-  await moveTo(0.93)
-  await expect.poll(scale).toBeLessThan(0.86)
-  await moveTo(0.75)
-  await expect.poll(scale).toBeCloseTo(0.91, 1)
-  await moveTo(0.5)
-  await expect.poll(scale).toBeCloseTo(1, 2)
-  await moveTo(0.93)
-  await expect.poll(scale).toBeLessThan(0.86)
+  for (const selector of ['#about .bio', '#work h2', '#skills h2', '#background h2']) {
+    const title = page.locator(selector)
+    await expect(title).toBeAttached()
+    const scale = () => title.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a)
+    const moveTo = (ratio: number) =>
+      title.evaluate((el, y) => {
+        const top = (el.matches('.bio') ? el.parentElement! : el).getBoundingClientRect().top
+        window.scrollBy({ top: top - innerHeight * y, behavior: 'instant' })
+      }, ratio)
+    await moveTo(0.93)
+    await expect.poll(scale).toBeLessThan(0.86)
+    await moveTo(0.75)
+    await expect.poll(scale).toBeCloseTo(0.91, 1)
+    await moveTo(0.5)
+    await expect.poll(scale).toBeCloseTo(1, 2)
+    await moveTo(0.93)
+    await expect.poll(scale).toBeLessThan(0.86)
+  }
 })
 
 test('initialization, physics, window movement, hover and compositing layers', async ({ page }) => {
@@ -495,7 +497,7 @@ test('project type inverts through a neutral core with a colored fringe and clea
     expect(edge).toBeGreaterThan(220)
     expect(brown).toBe(0)
     expect(width / 140).toBeGreaterThan(40)
-    expect(width / 140).toBeLessThan(85)
+    expect(width / 140).toBeLessThan(65)
     await settleInk(page)
     await page.mouse.move(-10, -10)
     await expect.poll(async () => before.equals(await page.screenshot()), { timeout: 3900 }).toBe(true)
@@ -536,7 +538,7 @@ test('a fast fluid sweep tapers without repeated wide ridges', async ({ page }) 
   const rises = widths.slice(1, 150).reduce((sum, w, i) => sum + Math.max(0, w - widths[i]), 0)
   console.log('Fluid sweep', { length, head, rises })
   expect(head).toBeGreaterThan(60)
-  expect(head).toBeLessThan(90)
+  expect(head).toBeLessThan(72)
   const center = (offset: number) => after[3 * (100 * clip.width + clip.width - 1 - offset) + 1]
   expect(center(4)).toBeLessThan(100)
   expect(center(500)).toBeGreaterThan(center(4) + 95)

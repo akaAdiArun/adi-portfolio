@@ -19,19 +19,43 @@ export function Motion({ pageKey }: { pageKey: string }) {
       // The closing line finishes even if the reader stops or reverses.
       const closing = document.querySelector<HTMLElement>('.closing h2')
       if (closing) {
-        gsap.from(closing, {
-          y: 15,
-          opacity: 0,
-          duration: 0.68,
-          ease: 'power3.out',
-          clearProps: 'transform,opacity',
+        const letters = closing.querySelectorAll<HTMLElement>('i, span')
+        // Read the actual balanced lines at entry. Inline positioning keeps
+        // kerning, wrapping and the shared ink canvas intact during the reveal.
+        gsap.set(letters, { opacity: 0 })
+        const reveal = gsap.timeline({
           scrollTrigger: { trigger: closing, start: 'top bottom', once: true },
         })
+        let offsets: string[] = []
+        reveal.call(() => {
+          const box = closing.getBoundingClientRect()
+          offsets = Array.from(letters, (letter) => {
+            const glyph = letter.getBoundingClientRect()
+            const side = (glyph.left + glyph.width / 2 - box.left) / box.width - 0.5
+            return side * 2.35 + 'em'
+          })
+        })
+        reveal.fromTo(
+          letters,
+          {
+            left: (index) => offsets[index],
+            opacity: 0,
+          },
+          {
+            left: '0em',
+            opacity: 1,
+            duration: 0.84,
+            stagger: { amount: 0.18, from: 'center' },
+            ease: 'power2.out',
+            immediateRender: false,
+            clearProps: 'left,opacity',
+          },
+          0,
+        )
       }
-      const bio = document.querySelector<HTMLElement>('#about .bio')
-      if (bio) {
+      document.querySelectorAll<HTMLElement>('[data-assemble]').forEach((title) => {
         gsap.fromTo(
-          bio,
+          title,
           {
             scale: 0.82,
             y: 12,
@@ -42,7 +66,7 @@ export function Motion({ pageKey }: { pageKey: string }) {
             y: 0,
             ease: 'sine.inOut',
             scrollTrigger: {
-              trigger: bio.parentElement,
+              trigger: title.classList.contains('bio') ? title.parentElement : title,
               start: 'top 96%',
               end: 'top 55%',
               scrub: 0.32,
@@ -50,17 +74,6 @@ export function Motion({ pageKey }: { pageKey: string }) {
             },
           },
         )
-      }
-      document.querySelectorAll<HTMLElement>('[data-assemble]:not(.bio)').forEach((title) => {
-        gsap.from(title.querySelectorAll('.word'), {
-          y: 10,
-          opacity: 0,
-          duration: 0.58,
-          stagger: 0.04,
-          ease: 'power2.out',
-          clearProps: 'transform,opacity',
-          scrollTrigger: { trigger: title, start: 'top 93%', once: true },
-        })
       })
       document.querySelectorAll<HTMLElement>('[data-reveal]').forEach((el) => {
         if (el.matches('.chapter')) {

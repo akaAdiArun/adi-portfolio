@@ -271,6 +271,19 @@ for (const width of [1280, 390]) {
       expect(prepared).toBe(true)
       await expect(art).toHaveAttribute('data-active', 'false')
 
+      await heading.evaluate((el) => {
+        const sides = new Set<number>()
+        const tracker = new MutationObserver(() => {
+          for (const letter of el.querySelectorAll<HTMLElement>('i')) {
+            const offset = parseFloat(letter.style.left)
+            if (offset && parseFloat(letter.style.opacity) > 0) sides.add(Math.sign(offset))
+          }
+          if (sides.size === 2) tracker.disconnect()
+        })
+        tracker.observe(el, { attributes: true, subtree: true, attributeFilter: ['style'] })
+        Reflect.set(window, 'letterSides', sides)
+      })
+
       // Both side strips are clear of navigation, text, and the footer. Two
       // screenshots must contain real ink and show the moving medallions.
       await place(95)
@@ -294,6 +307,16 @@ for (const width of [1280, 390]) {
       const first = await rails()
       expect(first.filter((v) => v < 155).length).toBeGreaterThan(250)
       await page.mouse.wheel(0, -95)
+      await expect.poll(() => page.evaluate(() => Reflect.get(window, 'letterSides').size)).toBe(2)
+      await expect
+        .poll(() =>
+          heading.evaluate((el) =>
+            Array.from(el.querySelectorAll<HTMLElement>('i, span')).every(
+              (letter) => !letter.style.left && getComputedStyle(letter).opacity === '1',
+            ),
+          ),
+        )
+        .toBe(true)
       await expect(heading).toHaveCSS('transform', 'none')
       await expect(heading).toHaveCSS('opacity', '1')
       await expect(heading).toHaveCSS('clip-path', 'none')
