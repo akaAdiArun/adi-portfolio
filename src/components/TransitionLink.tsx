@@ -2,7 +2,15 @@ import { holdScroll, installScroll, traceNavigation } from './scroll'
 import Link from 'next/link'
 import Router from 'next/router'
 import { gsap } from 'gsap'
-import { createContext, useContext, useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 
 const contraction = 0.6
 const expansion = 0.72
@@ -13,6 +21,16 @@ export function PageTransitions({ children }: { children: ReactNode }) {
   const sky = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const navigate = useRef<(href: string) => boolean>(() => false)
+
+  // Expansion is the reveal on client navigation. Complete the first-load
+  // CSS entrances in the same React commit, before the new page can paint.
+  useLayoutEffect(() => {
+    if (!sky.current?.dataset.busy) return
+    frame.current?.getAnimations({ subtree: true }).forEach((animation) => {
+      if (animation instanceof CSSAnimation && ['enter', 'rise', 'expose'].includes(animation.animationName))
+        animation.finish()
+    })
+  }, [children])
 
   useEffect(() => {
     const root = sky.current!
@@ -34,7 +52,7 @@ export function PageTransitions({ children }: { children: ReactNode }) {
     // follows the real scroll position, so even a deep link stays centered.
     function paint() {
       const run = current
-      if (!run || !root.dataset.busy || root.dataset.committing) return
+      if (!run || !root.dataset.busy) return
       const amount = run.amount
       const y = scrollY
       const height = document.documentElement.clientHeight
@@ -43,29 +61,20 @@ export function PageTransitions({ children }: { children: ReactNode }) {
       viewport.style.clipPath =
         'inset(' + y + 'px 0 calc(100% - ' + (y + height) + 'px) 0 round ' + (22 * amount) / scale + 'px)'
       viewport.style.transform = 'scale(' + scale + ')'
-      viewport.style.setProperty('--content-alpha', String(Math.min(1, (1 - amount) * 16)))
     }
 
     function clearFrame() {
       viewport.style.removeProperty('transform')
       viewport.style.removeProperty('transform-origin')
       viewport.style.removeProperty('clip-path')
-      viewport.style.removeProperty('--content-alpha')
     }
-    // Release the transform before React's layout effects and ScrollTrigger
-    // measure the new route. A matching paper inset bridges this short swap.
-    function committing() {
-      if (current?.phase !== 'push' || !root.dataset.busy) return
-      root.dataset.committing = 'true'
-      clearFrame()
-    }
+
     function uncover(run: Run) {
       if (run.raf) cancelAnimationFrame(run.raf)
       run.tween?.kill()
       run.tween = undefined
       holdScroll(false)
       delete root.dataset.busy
-      delete root.dataset.committing
       clearFrame()
     }
 
@@ -126,8 +135,7 @@ export function PageTransitions({ children }: { children: ReactNode }) {
         if (current === run) reset()
       }
       run.timer = window.setTimeout(finish, expansion * 1000 + 860)
-      // Let the router restore its history entry and measure the destination
-      // at full scale. Bound image readiness independently of the route timeout.
+      // The destination remains visible at 70% while its artwork decodes.
       const image = viewport.querySelector<HTMLImageElement>('.study figure img, .still')
       if (image && !image.complete && image.getBoundingClientRect().top < innerHeight) {
         await Promise.race([
@@ -138,14 +146,6 @@ export function PageTransitions({ children }: { children: ReactNode }) {
       if (current !== run) return
       run.raf = requestAnimationFrame(() => {
         if (current !== run) return
-        // The expansion supplies the arrival animation on client routes.
-        viewport
-          .querySelector('.study')
-          ?.getAnimations()
-          .forEach((animation) => {
-            if (animation instanceof CSSAnimation && animation.animationName === 'enter') animation.finish()
-          })
-        delete root.dataset.committing
         paint()
         run.tween = gsap.to(run, {
           amount: 0,
@@ -205,7 +205,8 @@ export function PageTransitions({ children }: { children: ReactNode }) {
       // The first pageshow can fire after hydration, even during a card click.
       if (event.persisted) reset()
     }
-    Router.events.on('beforeHistoryChange', committing)
+    // Recenter the still-contracted frame after scroll restoration.
+    Router.events.on('routeChangeComplete', paint)
     window.addEventListener('resize', paint)
     window.addEventListener('scroll', paint, { passive: true })
     Router.events.on('routeChangeStart', routeStart)
@@ -216,7 +217,7 @@ export function PageTransitions({ children }: { children: ReactNode }) {
     return () => {
       reset()
       release()
-      Router.events.off('beforeHistoryChange', committing)
+      Router.events.off('routeChangeComplete', paint)
       window.removeEventListener('resize', paint)
       window.removeEventListener('scroll', paint)
       navigate.current = () => false

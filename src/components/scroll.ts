@@ -7,6 +7,20 @@ let lenis: Lenis | undefined
 let locked = false
 let trace = false
 
+// ScrollTrigger and scrollIntoView need document coordinates. Only lift
+// the scale for synchronous measurements, never across a rendered frame.
+export function withPageLayout<T>(measure: () => T): T {
+  const viewport = document.querySelector<HTMLElement>('.routeSky[data-busy] + .pageViewport')
+  if (!viewport?.style.transform) return measure()
+  const scale = viewport.style.transform
+  viewport.style.removeProperty('transform')
+  try {
+    return measure()
+  } finally {
+    viewport.style.transform = scale
+  }
+}
+
 export function traceNavigation(event: string, url = location.pathname) {
   if (process.env.NODE_ENV !== 'development' || !trace) return
   console.debug('[navigation]', Math.round(performance.now()), event, url, {
@@ -190,7 +204,7 @@ export function installScroll(traverse: (href: string) => boolean, cancel: () =>
     }
     traceNavigation('commit', url)
   }
-  const routeComplete = (url: string) => complete(url)
+  const routeComplete = (url: string) => withPageLayout(() => complete(url))
   const hashComplete = (url: string) => complete(url, true)
   function error(_error: unknown, url: string) {
     traceNavigation('error', url)

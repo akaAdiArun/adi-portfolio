@@ -28,7 +28,12 @@ out vec4 value;
 // Reconstruct density in grid space *before* applying the nonlinear transfer
 // curves. Pair adjacent cubic B-spline weights into four bilinear reads.
 float density(vec2 st) {
-  vec2 grid=st/px-.5;
+  // Broaden the tip in both display passes, easing back to the original
+  // sampling grid within 32 CSS pixels. No extra dye enters the wake.
+  vec2 grid=st/px;
+  vec2 offset=grid-b;
+  float head=1.-smoothstep(8.*cellsPerPixel,32.*cellsPerPixel,length(offset));
+  grid-=.5+offset*(.19*head);
   vec2 t=fract(grid), s=1.-t;
   vec2 w0=s*s*s/6., w3=t*t*t/6.;
   vec2 w1=(4.-6.*t*t+3.*t*t*t)/6.;

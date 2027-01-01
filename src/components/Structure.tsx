@@ -27,11 +27,14 @@ export function Monogram() {
   )
 }
 
-function Logo() {
+function Logo({ home }: { home: boolean }) {
+  // On the homepage, use the same Lenis anchor handler as the menu.
+  // It cancels wheel momentum before scrolling, even on a repeated #top.
+  const HomeLink = home ? 'a' : Link
   return (
-    <Link href="/#top" aria-label="Adi Arunkumar, home" className="logo">
+    <HomeLink href={home ? '#top' : '/#top'} aria-label="Adi Arunkumar, home" className="logo">
       <Monogram />
-    </Link>
+    </HomeLink>
   )
 }
 
@@ -82,7 +85,7 @@ export function Navigation() {
       }}
     >
       <div className="wrap bar">
-        <Logo />
+        <Logo home={pathname === '/'} />
         {profile.available && (
           <span className="available">
             <i />

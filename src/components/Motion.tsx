@@ -2,6 +2,7 @@ import { useLayoutEffect } from 'react'
 import { gsap } from 'gsap'
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger'
 import { installAtmosphere } from './introSky'
+import { withPageLayout } from './scroll'
 
 export function Motion({ pageKey }: { pageKey: string }) {
   useLayoutEffect(() => {
@@ -14,7 +15,7 @@ export function Motion({ pageKey }: { pageKey: string }) {
   useLayoutEffect(() => {
     window.dispatchEvent(new Event('page-apertures'))
     const motion = gsap.matchMedia()
-    motion.add('(prefers-reduced-motion: no-preference)', () => {
+    const setup = () => {
       // The closing line finishes even if the reader stops or reverses.
       const closing = document.querySelector<HTMLElement>('.closing h2')
       if (closing) {
@@ -118,7 +119,8 @@ export function Motion({ pageKey }: { pageKey: string }) {
       return () => {
         document.fonts.removeEventListener('loadingdone', refresh)
       }
-    })
+    }
+    motion.add('(prefers-reduced-motion: no-preference)', () => withPageLayout(setup))
     return () => motion.revert()
   }, [pageKey])
   return <div className="scrollIndicator" aria-hidden="true" />

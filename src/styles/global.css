@@ -1078,23 +1078,12 @@ section.closing {
 .routeSky[data-busy] {
   display: block;
 }
-.routeSky[data-busy]::after {
-  content: '';
-  background: var(--paper);
-  position: absolute;
-  inset: 15%;
-  border-radius: 22px;
-}
 .routeSky[data-busy] + .pageViewport {
   background: var(--paper);
   pointer-events: none;
 }
 .routeSky[data-busy] + .pageViewport > * {
-  opacity: var(--content-alpha, 1);
   pointer-events: none;
-}
-.routeSky[data-committing] + .pageViewport {
-  opacity: 0;
 }
 #top:has(.routeSky[data-busy]) :is(.fluid, .scrollIndicator) {
   visibility: hidden;

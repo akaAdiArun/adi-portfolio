@@ -53,6 +53,65 @@ test('floating controls, keyboard and wheel progress follow document size across
   await expect.poll(error).toBeLessThan(0.003)
 })
 
+test('one AA click cancels inertia and returns home even with #top already set', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.locator('.intro')).toBeHidden()
+  const logo = page.locator('.logo')
+  const original = await page.evaluate(() => history.length)
+  for (const distance of [1600, 2800]) {
+    await page.mouse.wheel(0, distance)
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(250)
+    // Use the actual sticky logo coordinates without Playwright auto-scrolling.
+    const box = (await logo.boundingBox())!
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(page).toHaveURL(/#top$/)
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)
+    await page.waitForTimeout(450)
+    expect(await page.evaluate(() => scrollY)).toBe(0)
+    await expect(page.locator('.routeSky')).toBeHidden()
+    expect(await page.evaluate(() => history.length)).toBe(original + 1)
+  }
+})
+
+test('the contracted frame shows real content on both sides of the route swap', async ({ page }) => {
+  await page.goto('./#work')
+  await expect(page.locator('.intro')).toBeHidden()
+  // Hold the real router at each side of the swap just for pixel capture.
+  await page.evaluate(() => {
+    const router = Reflect.get(window, 'next').router
+    const push = router.push
+    router.push = async function (...args: unknown[]) {
+      router.push = push
+      await new Promise<void>((resolve) => Object.assign(window, { commit: resolve }))
+      const result = await push.apply(this, args)
+      await new Promise<void>((resolve) => Object.assign(window, { expand: resolve }))
+      return result
+    }
+  })
+  await page.locator('.project').first().click()
+  const viewport = page.locator('.pageViewport')
+  for (const step of ['commit', 'expand']) {
+    await page.waitForFunction((key) => !!Reflect.get(window, key), step)
+    await expect(page.locator(step === 'commit' ? '.project' : 'article h1').first()).toBeInViewport()
+    expect(await viewport.evaluate((el) => el.getBoundingClientRect().width / innerWidth)).toBeCloseTo(0.7)
+    const { width, height } = page.viewportSize()!
+    // Stay inside the frame, excluding the charcoal surround and header.
+    const shot = await page.screenshot({
+      clip: { x: width * 0.2, y: height * 0.28, width: width * 0.6, height: height * 0.5 },
+      path: test.info().outputPath(step + '.png'),
+    })
+    const pixels = await sharp(shot).greyscale().raw().toBuffer()
+    const ink = pixels.reduce((n, pixel) => n + Number(pixel < 180), 0)
+    expect(ink / pixels.length).toBeGreaterThan(0.01)
+    await page.evaluate((key) => Reflect.get(window, key)(), step)
+  }
+  await expect(page.locator('.routeSky')).toBeHidden()
+  await page.locator('.logo').click()
+  await expect(page).toHaveURL(/#top$/)
+  await expect(page.locator('.routeSky')).toBeHidden()
+  await expect(page.locator('.hero h1')).toBeInViewport()
+})
+
 test('mobile viewport contracts around its center, swaps at rest and expands on a shared sky', async ({
   page,
 }) => {
@@ -67,7 +126,10 @@ test('mobile viewport contracts around its center, swaps at rest and expands on 
       const box = viewport.getBoundingClientRect()
       samples.push({
         scale: box.width / innerWidth,
-        opacity: Number(getComputedStyle(viewport).opacity),
+        opacity: [viewport, document.querySelector('#main')!, document.querySelector('article')].reduce(
+          (opacity, el) => opacity * (el ? Number(getComputedStyle(el).opacity) : 1),
+          1,
+        ),
         article: !!document.querySelector('article'),
         rounded: viewport.style.clipPath.includes('round'),
         sky: !!document.querySelector('.routeSky canvas'),
@@ -86,6 +148,7 @@ test('mobile viewport contracts around its center, swaps at rest and expands on 
     expect(samples.some((s) => s.article === article && s.scale <= 0.8 && s.rounded)).toBe(true)
   }
   expect(samples.some((s) => s.sky)).toBe(true)
+  expect(samples.every((s) => s.opacity === 1)).toBe(true)
   await expect(page.locator('.pageViewport')).toHaveCSS('transform', 'none')
   await expect(page.locator('article')).toHaveCSS('opacity', '1')
   await page.goBack()
