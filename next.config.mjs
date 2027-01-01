@@ -7,7 +7,8 @@ const config = {
   output: 'export',
   trailingSlash: true,
   basePath,
-  env: { NEXT_PUBLIC_BASE: basePath },
+  // The static footer and hydrating client must agree across time zones and New Year.
+  env: { NEXT_PUBLIC_BASE: basePath, NEXT_PUBLIC_BUILD_YEAR: String(new Date().getUTCFullYear()) },
   images: { unoptimized: true },
   devIndicators: false,
   reactStrictMode: true,

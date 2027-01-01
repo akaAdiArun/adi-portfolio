@@ -144,7 +144,7 @@ export function Footer() {
         )}
         <div className="footRow">
           <small>
-            © {new Date().getFullYear()} {profile.name}
+            © {process.env.NEXT_PUBLIC_BUILD_YEAR} {profile.name}
           </small>
           <div className="social">
             <a href={profile.github}>
