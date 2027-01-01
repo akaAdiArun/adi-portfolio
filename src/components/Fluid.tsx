@@ -23,18 +23,20 @@ uniform vec2 a,b;
 uniform float speed;
 uniform float cellsPerPixel;
 uniform float crimson;
+uniform vec4 drift;
 in vec2 uv;
 out vec4 value;
 
 // Reconstruct density in grid space *before* applying the nonlinear transfer
 // curves. Pair adjacent cubic B-spline weights into four bilinear reads.
-float density(vec2 st) {
-  // Broaden the tip in both display passes, easing back to the original
-  // sampling grid within 32 CSS pixels. No extra dye enters the wake.
+vec2 density(vec2 st) {
+  // Let the tip flex around the pointer without moving the hit point.
+  // Both display passes sample the same dye and its weighted age.
   vec2 grid=st/px;
   vec2 offset=grid-b;
-  float head=1.-smoothstep(8.*cellsPerPixel,32.*cellsPerPixel,length(offset));
-  grid-=.5+offset*(.19*head);
+  float head=1.-smoothstep(10.*cellsPerPixel,46.*cellsPerPixel,length(offset));
+  vec2 bend=offset.yx*drift.xy+cellsPerPixel*drift.zw;
+  grid-=.5+head*(offset*.21+bend);
   vec2 t=fract(grid), s=1.-t;
   vec2 w0=s*s*s/6., w3=t*t*t/6.;
   vec2 w1=(4.-6.*t*t+3.*t*t*t)/6.;
@@ -42,9 +44,10 @@ float density(vec2 st) {
   vec2 base=floor(grid)+.5;
   vec2 a=(base-1.+w1/left)*px;
   vec2 b=(base+1.+w3/right)*px;
-  float lo=mix(texture(field,a).z,texture(field,vec2(b.x,a.y)).z,right.x);
-  float hi=mix(texture(field,vec2(a.x,b.y)).z,texture(field,b).z,right.x);
-  return mix(lo,hi,right.y);
+  vec2 lo=mix(texture(field,a).zw,texture(field,vec2(b.x,a.y)).zw,right.x);
+  vec2 hi=mix(texture(field,vec2(a.x,b.y)).zw,texture(field,b).zw,right.x);
+  vec2 ink=mix(lo,hi,right.y);
+  return vec2(ink.x,ink.y/max(.0001,ink.x));
 }
 
 void main(){
@@ -71,7 +74,9 @@ void main(){
     float coverage=smoothstep(-reach,reach,along+travel)-smoothstep(-reach,reach,along);
     float gentle=1.-smoothstep(0.,4.,speed/cellsPerPixel);
     float feed=coverage*(mix(1.48,.77,fast)+.85*gentle);
-    float amount=feed*exp(-dist*dist);
+    // Widen dye across the stroke independently of reach and momentum.
+    float dyeDistance=dist/1.21;
+    float amount=feed*exp(-dyeDistance*dyeDistance);
     vec2 impulse=axis*speed*mix(.3,.14,fast)*exp(-.6*dist*dist)*coverage;
     impulse+=normal*crossFlow*.42*exp(-.8*dist*dist)*coverage;
     adv.xy=adv.xy*exp(-.095*dt)+impulse;
@@ -82,8 +87,10 @@ void main(){
     float retained=adv.z*exp(-decay*dt);
     // Replenish only missing dye under a resting pointer. The same
     // advected field carries this small reservoir away on the next stroke.
-    float restRadius=max(1.,cellsPerPixel*4.35);
-    float rest=.72*gentle*exp(-dot(tip,tip)/(restRadius*restRadius));
+    // A slight shear and bend keep the resting edge softly irregular.
+    vec2 seed=tip/max(1.,cellsPerPixel*5.85);
+    seed.y+=.2*(seed.x*seed.x-.45);
+    float rest=.72*gentle*exp(-dot(seed,seed));
     float total=max(retained+amount,rest);
     float dye=min(.83,total);
     // Account for when the pointer passed each point within this frame.
@@ -93,19 +100,23 @@ void main(){
     vec2 dx=texture(field,uv+x).xy-texture(field,uv-x).xy;
     vec2 dy=texture(field,uv+y).xy-texture(field,uv-y).xy;
     value=vec4(.5*(pass==1?dx.y-dy.x:dx.x+dy.y),0,0,1);
-  }else if(pass==6){
-    // Only neutral white reaches the difference compositor. With premultiplied
-    // alpha this interpolates between the backdrop and its photographic negative.
-    // Retain strong inversion along the thin center without darkening the wake.
-    float core=.90*smoothstep(.118,.42,density(uv));
-    value=vec4(core);
-  }else if(pass==7){
-    // The same advected density yields a narrow chromatic fringe on the
-    // shoulders of the plume. It composites normally over either polarity.
-    float ink=density(uv);
-    float rim=.39*smoothstep(.048,.18,ink)*(1.-smoothstep(.203,.38,ink));
-    vec3 dye=mix(vec3(.04,.235,1.),vec3(.97,.035,.2),crimson);
-    value=vec4(dye*rim,rim);
+  }else if(pass==6 || pass==7){
+    vec2 sampleInk=density(uv);
+    float ink=sampleInk.x;
+    // Let older dye become translucent smoke along its actual flow path.
+    // A freshly fed tip stays dense even during very slow movement.
+    float age=sampleInk.y*smoothstep(6.,21.,length(uv/px-b)/cellsPerPixel);
+    float fresh=exp(-.24*age*age);
+    if(pass==6){
+      float core=.90*smoothstep(.118,.42,ink);
+      float vapor=.32*smoothstep(.018,.43,ink);
+      value=vec4(mix(vapor,core,fresh));
+    }else{
+      float rim=.39*smoothstep(.048,.18,ink)*(1.-smoothstep(.203,.38,ink));
+      rim*=mix(.19,1.,exp(-.094*age*age));
+      vec3 dye=mix(vec3(.04,.235,1.),vec3(.97,.035,.2),crimson);
+      value=vec4(dye*rim,rim);
+    }
   }else{
     float l=texture(scalar,uv-x).x,r=texture(scalar,uv+x).x;
     float u=texture(scalar,uv+y).x,d=texture(scalar,uv-y).x;
@@ -157,6 +168,7 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
   const uniforms = {
     cellsPerPixel: loc('cellsPerPixel'),
     crimson: loc('crimson'),
+    drift: loc('drift'),
     pass: loc('pass'),
     a: loc('a'),
     b: loc('b'),
@@ -222,19 +234,47 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
     previous = 0,
     moved = -Infinity,
     frame = 0
-  let tint = -1
-  const present = () => {
+  let lastPaint = -Infinity
+  let driftMix = 0
+  const present = (now: number, resting: boolean) => {
     // Two display passes, one solver. Copy the rim before presenting
     // the neutral core, without a CPU pixel readback or second WebGL context.
-    tint = crimsonMix()
-    gl.uniform1f(uniforms.crimson, tint)
+    const t = now * 0.001
+    // Ease the idle deformation out over the first few moving frames.
+    const target = now - moved > 50 ? 1 : 0
+    driftMix += (target - driftMix) * (1 - Math.exp(-Math.max(0, now - lastPaint) / (target ? 140 : 50)))
+    lastPaint = now
+    gl.uniform4f(
+      uniforms.drift,
+      driftMix * 0.12 * Math.sin(1.83 * t),
+      driftMix * 0.083 * Math.cos(2.62 * t),
+      driftMix * 1.1 * Math.sin(1.43 * t),
+      driftMix * 0.85 * Math.cos(1.97 * t),
+    )
+    gl.uniform1f(uniforms.crimson, crimsonMix())
     gl.viewport(0, 0, canvas.width, canvas.height)
+    // At rest the solver sleeps. Limit reconstruction to the small patch
+    // around the last sample, including the fringe on low-density grids.
+    const size = Math.ceil(8 * Math.max(canvas.width / columns, canvas.height / rows))
+    const left = Math.round((x * canvas.width) / columns) - size
+    const bottom = Math.round((y * canvas.height) / rows) - size
+    if (resting) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      gl.enable(gl.SCISSOR_TEST)
+      gl.scissor(left, bottom, 2 * size, 2 * size)
+    }
     draw(7, null, flow)
-    color.drawImage(canvas, 0, 0)
+    if (resting) {
+      const top = canvas.height - bottom - 2 * size
+      color.drawImage(canvas, left, top, 2 * size, 2 * size, left, top, 2 * size, 2 * size)
+    } else color.drawImage(canvas, 0, 0)
     draw(6, null, flow)
+    if (resting) gl.disable(gl.SCISSOR_TEST)
   }
-  const recolor = () => {
-    if (tint !== crimsonMix()) present()
+  const drift = () => {
+    const now = performance.now()
+    if (now - lastPaint >= 32) present(now, true)
   }
   const step = (now: number) => {
     const settled = now - moved >= 1220
@@ -267,9 +307,9 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
     const old = flow
     flow = advected
     advected = old
-    present()
+    present(now, settled)
     frame = settled ? 0 : requestAnimationFrame(step)
-    if (settled) gsap.ticker.add(recolor)
+    if (settled) gsap.ticker.add(drift)
   }
   function clearField() {
     for (const target of all) {
@@ -279,8 +319,9 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
   }
   function reset() {
     cancelAnimationFrame(frame)
-    gsap.ticker.remove(recolor)
+    gsap.ticker.remove(drift)
     moved = -Infinity
+    driftMix = 0
     color!.clearRect(0, 0, fringe.width, fringe.height)
     frame = 0
     clearField()
@@ -309,7 +350,7 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
     }
     moved = now
     if (!frame) {
-      gsap.ticker.remove(recolor)
+      gsap.ticker.remove(drift)
       frame = requestAnimationFrame(step)
     }
   }

@@ -55,22 +55,32 @@ for (const dpr of [1, 2]) {
       expect(slow.rim).toBeGreaterThan(0.25)
       await settleInk(page)
       const idle = await sample('idle')
-      expect(idle.core).toBeGreaterThan(0.05)
+      expect(idle.core).toBeGreaterThan(0.14)
       expect(idle.core).toBeLessThan(0.4)
       expect(idle.rim).toBeGreaterThan(0.04)
       // The wake clears completely while the small tip stays at the pointer.
       await page.clock.fastForward(2500)
+      // Advance real animation frames after jumping the test clock so
+      // the resting GSAP ticker can present its new silhouette.
+      await page.clock.runFor(128)
       const still = await sample('still')
       expect(still.core).toBeCloseTo(idle.core, 1)
       expect(still.rim).toBeGreaterThan(0.04)
+      const initial = await sharp(test.info().outputPath('idle.png')).removeAlpha().raw().toBuffer()
       const pixels = await sharp(test.info().outputPath('still.png')).removeAlpha().raw().toBuffer()
       let radius = 0
+      let changed = 0
+      const dark = (frame: Buffer, i: number) => Math.max(frame[i], frame[i + 1], frame[i + 2]) < 115
       for (let i = 0; i < pixels.length; i += 3) {
+        // Track the neutral silhouette independently of the blue/red rim.
+        if (dark(initial, i) !== dark(pixels, i)) changed++
         if (pixels[i] > 210 && pixels[i + 2] > 210) continue
         const x = 450 + ((i / 3) % (600 * dpr)) / dpr
         const y = 245 + Math.floor(i / 3 / (600 * dpr)) / dpr
         radius = Math.max(radius, Math.hypot(x - 866, y - 389))
       }
+      expect(changed / (dpr * dpr)).toBeGreaterThan(4)
+      expect(radius).toBeGreaterThan(9)
       expect(radius).toBeLessThan(14)
       // A single move after a pause should draw from the resting tip,
       // without stranding a separate blob at the previous position.

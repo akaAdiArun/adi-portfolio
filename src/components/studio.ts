@@ -165,23 +165,26 @@ vec3 atmosphere(vec2 uv){
   vec2 st=waveRect.xy+uv*waveRect.zw;
   // Two drifting noise fields bend broad, grazing bands of light.
   // The same field is seen through the glass and around the intro aperture.
-  float t=waveTime*.47;
-  vec2 p=st*vec2(2.45,.81)+vec2(0.,.045);
+  float t=waveTime*.51;
+  vec2 p=st*vec2(2.96,.9)+vec2(0.,.045);
   float swell=noise(p*1.22+vec2(-t*.68,t*.32));
   float detail=noise(p*2.26+vec2(t*.4,-t*.5));
   float bend=p.y+.26*sin(2.55*p.x+t+.87*swell)
             +.12*sin(4.1*p.x-t*1.17)+.31*(swell-.5)+.12*(detail-.5);
   float wave=bend-.55-.14*sin(t*.72+p.x);
   float fold=bend-.11+.12*cos(p.x*2.1-t);
-  // Narrow the Gaussian profiles without moving the crests or changing their peaks.
+  // A broken return of light across the upper fold also catches the
+  // narrow slices of sky visible in the lettering.
+  float ridge=bend-.89-.085*cos(3.2*p.x+t*.83)-.12*(detail-.5);
   const float bandWidth=.68;
   wave/=bandWidth;
   fold/=bandWidth;
-  float wash=exp(-6.*wave*wave)*(.23+.32*swell);
-  float seam=exp(-46.*wave*wave)*(.17+.21*detail);
-  float echo=exp(-22.*fold*fold)*(.07+.32*detail);
-  float light=wash+seam+echo+.09*detail;
-  return mix(vec3(.022,.024,.03),vec3(.329,.336,.36),light);
+  float wash=exp(-7.*wave*wave)*(.16+.22*swell);
+  float seam=exp(-112.*wave*wave)*(.31+.27*detail);
+  float echo=exp(-31.*fold*fold)*(.13+.35*detail);
+  float glint=exp(-142.*ridge*ridge)*(.23+.37*(1.-swell));
+  float light=wash+seam+echo+glint+.055*detail;
+  return mix(vec3(.022,.024,.03),vec3(.353,.36,.384),min(1.,light));
 }
 `
 

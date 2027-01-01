@@ -1140,11 +1140,6 @@ section.closing {
   pointer-events: none;
   user-select: none;
 }
-/* Darken the ink against its near-black base without touching the shared
-   wave samples, the surround, the intro or the foreground punctuation. */
-main .waveInk {
-  opacity: 0.8;
-}
 /* The greeting scales to 70%. Extend the opaque backdrop beyond the
    fractional compositor edge without altering the text's line box. */
 .greeting [data-wave-ink]:has(> .waveInk)::before {

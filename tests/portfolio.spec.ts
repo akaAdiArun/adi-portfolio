@@ -507,8 +507,13 @@ test('a fast fluid sweep tapers without repeated wide ridges', async ({ page }) 
   // Repeated scallops produce many increases in width along the wake.
   const rises = widths.slice(1, 150).reduce((sum, w, i) => sum + Math.max(0, w - widths[i]), 0)
   console.log('Fluid sweep', { length, head, rises })
-  expect(head).toBeGreaterThan(10)
-  expect(head).toBeLessThan(20)
+  expect(head).toBeGreaterThan(20)
+  expect(head).toBeLessThan(25)
+  // The centre of the wake should already be translucent 75px behind the tip.
+  const center = (offset: number) => after[3 * (50 * clip.width + 299 - offset) + 1]
+  expect(center(4)).toBeLessThan(100)
+  expect(center(75)).toBeGreaterThan(130)
+  expect(center(75)).toBeLessThan(232)
   expect(length).toBeGreaterThan(110)
   expect(length).toBeLessThan(220)
   expect(rises).toBeLessThan(22)
