@@ -1,5 +1,4 @@
-// Each peripheral region has one empty cell. The middle columns on
-// desktop and the taller middle row on phones never enter the move list.
+// Each peripheral region has one empty cell. The middle columns never move.
 function layout(columns: number, rows: number[], regions: number[][]) {
   const gaps = regions.map(([first]) => first)
   const positions = rows.flatMap((_, row) => {
@@ -20,14 +19,6 @@ export const wideWindows = layout(
   [
     [1, 0, 6, 7],
     [10, 11, 5, 4],
-  ],
-)
-export const compactWindows = layout(
-  3,
-  [90, 120, 90],
-  [
-    [2, 1, 0],
-    [6, 7, 8],
   ],
 )
 

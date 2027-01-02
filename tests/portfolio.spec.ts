@@ -775,30 +775,49 @@ test('one desktop hero window slides into a vacant neighbor at a time', async ({
 })
 
 test.describe('mobile hero', () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
-  test('windows stay fixed in portrait and landscape while the scene moves', async ({ page }) => {
-    await page.goto('./')
-    await expect(page.locator('.intro')).toBeHidden()
-    await expect(page.locator('.field [data-ready=true]')).toBeVisible()
-    const panes = page.locator('.windows mask g rect')
-    const stage = page.locator('.stage')
-    const geometry = () => panes.evaluateAll((els) => els.map((el) => getComputedStyle(el).transform))
-    for (const [width, height, count] of [
-      [390, 844, 7],
-      [844, 390, 10],
-    ]) {
+  test.use({ hasTouch: true, isMobile: true })
+  for (const [device, width, height] of [
+    ['phone', 390, 844],
+    ['tablet', 810, 1080],
+  ] as const) {
+    test(`${device} shows uninterrupted rings in portrait and sliding windows in landscape`, async ({ page }) => {
       await page.setViewportSize({ width, height })
-      await expect(panes).toHaveCount(count)
-      await stage.scrollIntoViewIfNeeded()
-      await expect(page.locator('.windows')).toHaveCSS('opacity', '1')
-      const start = await geometry()
-      const frame = await stage.screenshot()
-      await page.waitForTimeout(1600)
-      expect(await geometry()).toEqual(start)
-      expect(await panes.evaluateAll((els) => els.flatMap((el) => el.getAnimations()).length)).toBe(0)
-      expect(frame.equals(await stage.screenshot())).toBe(false)
-    }
-  })
+      await page.goto('./')
+      await expect(page.locator('.intro')).toBeHidden()
+      await expect(page.locator('.field [data-ready=true]')).toBeVisible()
+      const stage = page.locator('.stage')
+      const unmaskedFrame = async () => {
+        await expect(stage.locator('.windows, #apertures')).toHaveCount(0)
+        const frame = await stage.screenshot()
+        // Allow small highlights and the paper outside the rounded corners.
+        // One white box alone would cover at least 1/12 of the picture.
+        const rgb = await sharp(frame).removeAlpha().raw().toBuffer()
+        let paper = 0
+        for (let i = 0; i < rgb.length; i += 3) {
+          if (rgb[i] > 235 && rgb[i + 1] > 235 && rgb[i + 2] > 232) paper++
+        }
+        expect(paper / (rgb.length / 3)).toBeLessThan(0.06)
+        return frame
+      }
+      const frame = await unmaskedFrame()
+      await page.waitForTimeout(3500)
+      expect(frame.equals(await unmaskedFrame())).toBe(false)
+      await stage.tap()
+      await unmaskedFrame()
+
+      const panes = stage.locator('.windows mask g rect')
+      const positions = () => panes.evaluateAll((els) => els.map((el) => getComputedStyle(el).transform))
+      for (let rotation = 0; rotation < 2; rotation++) {
+        await page.setViewportSize({ width: height, height: width })
+        await expect(panes).toHaveCount(10)
+        await expect(stage.locator('.windows')).toHaveCSS('opacity', '1')
+        const start = await positions()
+        await expect.poll(positions).not.toEqual(start)
+        await page.setViewportSize({ width, height })
+        await unmaskedFrame()
+      }
+    })
+  }
 })
 
 test('peripheral pane slides, occupancy, pause, offscreen and reduced motion', async ({ page }) => {
@@ -905,12 +924,8 @@ test('peripheral pane slides, occupancy, pause, offscreen and reduced motion', a
     )
     .toBe(true)
   await page.setViewportSize({ width: 390, height: 820 })
-  await expect(panes).toHaveCount(7)
-  const mobile = await state()
-  await page.waitForTimeout(1400)
-  expect(await state()).toEqual(mobile)
-  expect(await panes.evaluateAll((els) => els.flatMap((el) => el.getAnimations()).length)).toBe(0)
-  expect(await visible()).toBeCloseTo(0.8, 4)
+  await expect(page.locator('.windows')).toHaveCount(0)
+  expect((await capture('mobile-unmasked')).coverage).toBeLessThan(0.06)
   await page.setViewportSize({ width: 1280, height: 800 })
   await expect(panes).toHaveCount(10)
   const desktop = await state()

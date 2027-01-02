@@ -6,7 +6,7 @@ import { reportScene } from './sceneReadiness'
 import { supportsScene } from './introSky'
 import { visitorPlace, type Place } from './visitor'
 import { Arrow } from './Structure'
-import { animatePanes, compactWindows, wideWindows } from './panes'
+import { animatePanes, wideWindows } from './panes'
 
 const Scene = dynamic(
   () =>
@@ -148,31 +148,29 @@ export default function Hero() {
   }, [])
   const active = live && visible && !hidden
   const mask = useRef<SVGGElement>(null)
-  const [compact, setCompact] = useState(false)
+  // Start unobstructed so portrait screens never flash a mask during hydration.
+  const [landscape, setLandscape] = useState(false)
   useEffect(() => {
-    const media = matchMedia('(max-width:760px)')
-    const adapt = () => setCompact(media.matches)
+    const media = matchMedia('(orientation: landscape)')
+    const adapt = () => setLandscape(media.matches)
     adapt()
     media.addEventListener('change', adapt)
     return () => media.removeEventListener('change', adapt)
   }, [])
-  const windows = compact ? compactWindows : wideWindows
-  const { columns, heights, initial } = windows
+  const { columns, heights, initial } = wideWindows
   const panes = useRef<ReturnType<typeof animatePanes> | null>(null)
   useEffect(() => {
-    // Keep the mobile mask still, including on phones rotated to the wide
-    // layout. The scene and the touch reveal have independent lifecycles.
-    if (!live || compact || !mask.current || matchMedia('(pointer: coarse) and (hover: none)').matches) return
+    if (!live || !landscape || !mask.current) return
     const controller = animatePanes(mask.current, wideWindows)
     panes.current = controller
     return () => {
       controller.dispose()
       panes.current = null
     }
-  }, [live, compact])
+  }, [live, landscape])
   useEffect(() => {
     panes.current?.setPlaying(active)
-  }, [active, columns])
+  }, [active, landscape])
   return (
     <section className="hero wrap" aria-label="Introduction">
       <div className="copy">
@@ -189,7 +187,7 @@ export default function Hero() {
         ref={box}
         className="stage"
         role="img"
-        aria-label="Floating cobalt and crimson, glass, graphite and aluminium forms behind geometric windows"
+        aria-label="Floating cobalt and crimson, glass, graphite and aluminium forms"
       >
         <div className="sceneCrop">
           <div className="field">
@@ -217,37 +215,39 @@ export default function Hero() {
             )}
           </div>
         </div>
-        <svg
-          className="windows"
-          viewBox={'0 0 ' + columns * 100 + ' 300'}
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          <defs>
-            <mask
-              id="apertures"
-              maskUnits="userSpaceOnUse"
-              x="0"
-              y="0"
-              width={columns * 100}
-              height="300"
-              style={{ maskType: 'luminance' }}
-            >
-              <rect width={columns * 100} height="300" fill="white" />
-              <g ref={mask} fill="black">
-                {initial.map((transform, index) => (
-                  <rect
-                    key={columns + '-' + index}
-                    width="100"
-                    height={heights[index]}
-                    style={{ transform }}
-                  />
-                ))}
-              </g>
-            </mask>
-          </defs>
-          <rect width={columns * 100} height="300" fill="var(--paper)" mask="url(#apertures)" />
-        </svg>
+        {landscape && (
+          <svg
+            className="windows"
+            viewBox={'0 0 ' + columns * 100 + ' 300'}
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <defs>
+              <mask
+                id="apertures"
+                maskUnits="userSpaceOnUse"
+                x="0"
+                y="0"
+                width={columns * 100}
+                height="300"
+                style={{ maskType: 'luminance' }}
+              >
+                <rect width={columns * 100} height="300" fill="white" />
+                <g ref={mask} fill="black">
+                  {initial.map((transform, index) => (
+                    <rect
+                      key={columns + '-' + index}
+                      width="100"
+                      height={heights[index]}
+                      style={{ transform }}
+                    />
+                  ))}
+                </g>
+              </mask>
+            </defs>
+            <rect width={columns * 100} height="300" fill="var(--paper)" mask="url(#apertures)" />
+          </svg>
+        )}
       </div>
       <div className="heroBar">
         <LocalTime />
