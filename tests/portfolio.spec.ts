@@ -155,6 +155,7 @@ test('touch layout, reduced motion and public Particles link', async ({ browser,
   await fits(page)
   await expect(page.locator('.intro')).toBeHidden()
   await expect(page.locator('.field canvas')).toHaveCount(0)
+  await expect(page.locator('.fluid[data-simulation]')).toHaveCount(0)
   expect(await page.locator('.still').evaluate((i: HTMLImageElement) => i.currentSrc)).toContain(
     'mobile.webp',
   )
@@ -776,6 +777,45 @@ test('one desktop hero window slides into a vacant neighbor at a time', async ({
 
 test.describe('mobile hero', () => {
   test.use({ hasTouch: true, isMobile: true })
+  test('the plume follows native touch scrolling and clears after release', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('./')
+    await expect(page.locator('.intro')).toBeHidden()
+    await expect(page.locator('canvas[data-simulation=ready]')).toBeVisible()
+    const stage = page.locator('.stage')
+    await expect(stage).toHaveCSS('user-select', 'none')
+    await expect(stage).toHaveCSS('touch-action', 'manipulation')
+    await page.touchscreen.tap(195, 445)
+    await page.touchscreen.tap(195, 445)
+    expect(await page.evaluate(() => window.getSelection()?.isCollapsed)).toBe(true)
+    expect(await page.evaluate(() => visualViewport?.scale)).toBeCloseTo(1)
+
+    // Isolate the composited plume without intercepting touches or changing scroll height.
+    await page.addStyleTag({
+      content: '#top::after{content:"";position:fixed;inset:0;background:white;z-index:14;pointer-events:none}',
+    })
+    const ink = async (y: number, height: number) => {
+      const shot = await page.screenshot({ scale: 'css' })
+      const data = await sharp(shot)
+        .extract({ left: 145, top: y, width: 100, height })
+        .greyscale()
+        .raw()
+        .toBuffer()
+      return data.filter((v) => v < 230).length
+    }
+    const session = await page.context().newCDPSession(page)
+    const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
+      session.send('Input.dispatchTouchEvent', { type, touchPoints: y ? [{ x: 195, y }] : [] })
+    await finger('touchStart', 650)
+    await expect.poll(() => ink(625, 50)).toBeGreaterThan(40)
+    for (let i = 1; i <= 16; i++) await finger('touchMove', 650 - i * 20)
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100)
+    expect(await ink(300, 130)).toBeGreaterThan(100)
+    await finger('touchEnd')
+    await expect.poll(() => ink(275, 450)).toBe(0)
+    await session.detach()
+  })
+
   for (const [device, width, height] of [
     ['phone', 390, 844],
     ['tablet', 810, 1080],

@@ -89,7 +89,9 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
     depth: false,
     powerPreference: 'low-power',
   })
-  if (!context?.getExtension('EXT_color_buffer_float')) return
+  if (!context) return
+  if (!context.getExtension('EXT_color_buffer_float') && !context.getExtension('EXT_color_buffer_half_float'))
+    return
   const gl = context
   gl.clearColor(0, 0, 0, 0)
   const program = gl.createProgram()!
@@ -145,8 +147,21 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
   const all = [velocity, scratch, curl, divergence, p, q, dye, injected]
   let columns = 0,
     rows = 0
+  let contact: number | null = null
+  let releasedAt = 0
+  let viewWidth = 0
+  let resizePending = false
   function resize() {
+    // The browser toolbar changes viewport height during a native swipe.
+    // Don't clear the dye or reallocate both canvases for every change.
+    resizePending = true
+    if ((contact !== null || releasedAt) && viewWidth === innerWidth) return
     if (columns) reset()
+    else allocate()
+  }
+  function allocate() {
+    resizePending = false
+    viewWidth = innerWidth
     const gridScale = Math.min(0.28, 512 / innerWidth, 330 / innerHeight)
     columns = Math.max(2, Math.round(innerWidth * gridScale))
     rows = Math.max(2, Math.round(innerHeight * gridScale))
@@ -182,6 +197,7 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
     x = 0,
     y = 0,
     moved = -Infinity,
+    lastSplat = -Infinity,
     frame = 0,
     previous = 0,
     lastPaint = 0
@@ -212,7 +228,10 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
     gl.uniform1f(tint, crimsonMix())
     gl.uniform2f(pointer, x / innerWidth, 1 - y / innerHeight)
     gl.uniform2f(drift, Math.sin(time * 1.83), Math.cos(time * 2.62))
-    gl.uniform1f(rest, 1.95 * Math.min(1, Math.max(0, (now - moved) / 180)))
+    let strength = Math.min(1, Math.max(0, (now - moved) / 180))
+    if (contact !== null) strength = 1
+    if (releasedAt) strength = Math.max(0, 1 - Math.max(0, now - releasedAt) / 340) ** 2
+    gl.uniform1f(rest, 1.95 * strength)
     const w = canvas.width,
       h = canvas.height
     gl.viewport(0, 0, w, h)
@@ -245,6 +264,10 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
   }
   const idle = () => {
     const now = performance.now()
+    if (releasedAt && now - releasedAt > 340) {
+      reset()
+      return
+    }
     if (now - lastPaint >= 32) present(now, true)
   }
   function clearField() {
@@ -254,7 +277,9 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
     }
   }
   function step(now: number) {
-    const settled = now - moved > 1500
+    // A tap needs only the contact highlight until a swipe injects dye.
+    if (pending) lastSplat = now
+    const settled = now - (contact !== null || releasedAt ? lastSplat : moved) > 1500
     if (settled) clearField()
     else solve(Math.max(1, Math.min(2, (now - previous) * 0.06)))
     previous = now
@@ -265,21 +290,19 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
   function reset() {
     cancelAnimationFrame(frame)
     gsap.ticker.remove(idle)
-    moved = -Infinity
+    moved = lastSplat = -Infinity
+    contact = null
+    releasedAt = 0
     path.fill(0)
     frame = pending = 0
     color!.clearRect(0, 0, fringe.width, fringe.height)
     clearField()
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.clear(gl.COLOR_BUFFER_BIT)
+    if (resizePending) allocate()
   }
-  function move(e: PointerEvent) {
-    if (
-      e.pointerType === 'touch' ||
-      document.hidden ||
-      document.documentElement.classList.contains('initializing')
-    )
-      return
+  function move(e: PointerEvent | Touch) {
+    if (document.hidden || document.documentElement.classList.contains('initializing')) return
     const now = performance.now()
     const dx = e.clientX - x,
       dy = y - e.clientY
@@ -313,11 +336,42 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
       frame = requestAnimationFrame(step)
     }
   }
+  // Browsers can cancel pointer events as soon as scrolling starts. Listen
+  // to the native single-touch stream without claiming the scroll gesture.
+  function touch(e: TouchEvent) {
+    if (document.hidden || document.documentElement.classList.contains('initializing')) return
+    if (e.touches.length !== 1) {
+      if (e.touches.length > 1 || e.type === 'touchcancel') reset()
+      else if (contact !== null) {
+        contact = null
+        releasedAt = performance.now()
+      }
+      return
+    }
+    const finger = e.touches[0]
+    if (e.type === 'touchstart') {
+      contact = finger.identifier
+      releasedAt = 0
+      // Separate taps must never inject a velocity between their positions.
+      moved = -Infinity
+    }
+    if (contact === finger.identifier) move(finger)
+  }
+  function pointerMove(e: PointerEvent) {
+    if (e.pointerType === 'touch' || contact !== null) return
+    if (releasedAt) reset()
+    move(e)
+  }
+  function leave(e: PointerEvent) {
+    if (e.pointerType !== 'touch' && contact === null && !releasedAt) reset()
+  }
   resize()
   fringe.dataset.simulation = 'rim'
   canvas.dataset.simulation = 'ready'
-  window.addEventListener('pointermove', move, { passive: true })
-  document.documentElement.addEventListener('pointerleave', reset)
+  const gestures = ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const
+  for (const event of gestures) window.addEventListener(event, touch, { passive: true, capture: true })
+  window.addEventListener('pointermove', pointerMove, { passive: true })
+  document.documentElement.addEventListener('pointerleave', leave)
   window.addEventListener('blur', reset)
   window.addEventListener('resize', resize)
   document.addEventListener('visibilitychange', reset)
@@ -325,8 +379,9 @@ function simulate(canvas: HTMLCanvasElement, fringe: HTMLCanvasElement) {
     reset()
     delete canvas.dataset.simulation
     delete canvas.dataset.grid
-    window.removeEventListener('pointermove', move)
-    document.documentElement.removeEventListener('pointerleave', reset)
+    for (const event of gestures) window.removeEventListener(event, touch, true)
+    window.removeEventListener('pointermove', pointerMove)
+    document.documentElement.removeEventListener('pointerleave', leave)
     window.removeEventListener('blur', reset)
     window.removeEventListener('resize', resize)
     delete fringe.dataset.simulation
@@ -344,7 +399,7 @@ export function Fluid() {
   const fringe = useRef<HTMLCanvasElement>(null)
   useEffect(installPalette, [])
   useEffect(() => {
-    const mode = matchMedia('(pointer:fine) and (prefers-reduced-motion:no-preference)')
+    const mode = matchMedia('(prefers-reduced-motion:no-preference)')
     let release: (() => void) | undefined
     const sync = () => {
       release?.()
