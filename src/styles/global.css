@@ -94,7 +94,6 @@ svg {
 
 .heroBar,
 .projectMeta,
-.footRow,
 .next,
 .studyIntro {
   display: flex;
@@ -342,13 +341,33 @@ footer .eyebrow i {
   font-weight: 425;
 }
 .footRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
   border-top: 1px solid #ffffff40;
   padding-top: 2.5vw;
   font-size: clamp(14px, 1.04vw, 18px);
   letter-spacing: -0.02em;
 }
 .social {
+  grid-column: 2;
   gap: 2em;
+}
+.toTop {
+  grid-column: 3;
+  justify-self: end;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px -10px -10px 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toTop svg {
+    transition: translate 0.3s ease-out;
+  }
+  .toTop:is(:hover, :focus-visible) svg {
+    translate: 0 -4px;
+  }
 }
 footer a:hover {
   color: var(--accent-light);
@@ -496,13 +515,12 @@ small {
     width: 20px;
   }
   .footRow {
-    flex-wrap: wrap;
-    gap: 26px;
+    row-gap: 26px;
     padding-top: 24px;
   }
   .footRow small {
-    order: 3;
-    flex-basis: 100%;
+    grid-column: 1 / -1;
+    grid-row: 2;
     color: #b5b7bf;
   }
   .social {
@@ -731,10 +749,6 @@ nav a {
 }
 main {
   overflow: clip;
-  transition: filter 0.45s;
-}
-header.expanded ~ main {
-  filter: brightness(0.8);
 }
 .hero {
   height: max(100svh - var(--bar), 42vw);
@@ -801,8 +815,12 @@ h2 span,
 .sceneCrop {
   position: absolute;
   inset: 0;
-  border-radius: clamp(12px, 1.25vw, 24px);
   overflow: hidden;
+}
+@media (orientation: portrait) {
+  .sceneCrop {
+    border-radius: clamp(12px, 1.25vw, 24px);
+  }
 }
 .field,
 .still,
@@ -876,9 +894,6 @@ h2 span,
 .local b,
 .explore {
   flex-shrink: 0;
-}
-.local .countryCode {
-  display: none;
 }
 .local b {
   width: 1px;
@@ -1014,12 +1029,6 @@ section.closing {
   .local {
     gap: 5px;
   }
-  .local .country {
-    display: none;
-  }
-  .local .countryCode {
-    display: inline;
-  }
   .local svg {
     width: 16px;
   }
@@ -1031,6 +1040,15 @@ section.closing {
   }
   .study h1 {
     font-size: 15vw;
+  }
+}
+@media (max-width: 350px) {
+  .local,
+  .explore {
+    gap: 3px;
+  }
+  .local b {
+    margin: 0;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

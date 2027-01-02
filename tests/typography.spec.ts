@@ -191,7 +191,6 @@ for (const [width, height, dpr] of [
     for (const { path, names } of routes) {
       test(path + ' textured headings, paper and accessible text', async ({ page }) => {
         test.setTimeout(120000)
-        await page.route('https://get.geojs.io/**', (r) => r.fulfill({ json: {} }))
         await page.goto(path)
         await expect(page.locator('.intro')).toBeHidden()
         await page.evaluate(() => document.fonts.ready)

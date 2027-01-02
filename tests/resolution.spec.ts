@@ -98,7 +98,6 @@ for (const dpr of [1, 2]) {
 test.describe('Atmosphere at DPR 2', () => {
   test.use({ viewport: { width: 1265, height: 820 }, deviceScaleFactor: 2 })
   test('text and contact keep display-pixel detail through wheel scrolling and resize', async ({ page }) => {
-    await page.route('https://get.geojs.io/v1/ip/geo.json', (route) => route.fulfill({ json: {} }))
     await page.goto('./')
     await expect(page.locator('.intro')).toBeHidden()
     const ink = page.locator('.copy canvas.waveInk')

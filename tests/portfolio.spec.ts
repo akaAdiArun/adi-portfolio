@@ -6,9 +6,10 @@ import { readdir, readFile } from 'node:fs/promises'
 import { projects } from '../src/content'
 
 const errors: string[] = []
-const geoURL = 'https://get.geojs.io/v1/ip/geo.json'
 async function monitor(page: Page) {
-  await page.route(geoURL, (route) => route.fulfill({ json: {} }))
+  page.on('request', (req) => {
+    if (new URL(req.url()).hostname.endsWith('geojs.io')) errors.push('Unexpected IP lookup')
+  })
   page.on('pageerror', (err) => errors.push(err.message))
   page.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(msg.text())
@@ -117,6 +118,8 @@ test('smooth anchors, reversible menu, section reveals and case transitions', as
   const open = page.getByRole('button', { name: 'Open menu' })
   await open.click()
   await expect(page.locator('nav')).toBeVisible()
+  await expect(page.locator('main')).toHaveCSS('filter', 'none')
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('')
   await page.keyboard.press('Escape')
   await expect(open).toBeFocused()
   await expect(page.locator('nav')).toBeHidden()
@@ -138,7 +141,7 @@ test('smooth anchors, reversible menu, section reveals and case transitions', as
   await expect(page.locator('#work h2')).toBeInViewport()
   await page.locator('.touch').click()
   await expect(page.locator('.email')).toBeInViewport()
-  await page.getByText('Back to top').click()
+  await page.getByRole('link', { name: 'Back to top' }).click()
   await expect(page.locator('h1')).toBeInViewport()
 })
 
@@ -552,50 +555,56 @@ test('a fast fluid sweep tapers without repeated wide ridges', async ({ page }) 
   expect(dissipated[3 * (101 * clip.width - 501) + 1]).toBeGreaterThan(230)
 })
 
-test.describe('visitor clock', () => {
-  test.use({ timezoneId: 'Asia/Kathmandu', reducedMotion: 'reduce', viewport: { width: 320, height: 720 } })
-
-  test('shows a fractional offset, ticks on the minute and keeps Victoria in the bio', async ({ page }) => {
-    await page.route(geoURL, (route) =>
-      route.fulfill({ json: { city: 'Brussels', country: 'Belgium', timezone: 'Invalid/Zone' } }),
-    )
-    await page.clock.install({ time: new Date('2026-01-15T16:14:20Z') })
-    await page.goto('./')
-    const clock = page.locator('.local')
-    await expect(clock).toHaveText(/GMT\+5:45\s*09:59\s*PM/)
-    await page.clock.fastForward(40000)
-    await expect(clock).toHaveText(/GMT\+5:45\s*10:00\s*PM/)
-    await expect(page.locator('#about .bio')).toContainText('Victoria, British Columbia')
-    await fits(page)
-  })
-})
-
-test.describe('IP visitor clock with a Pacific device', () => {
-  test.use({ timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce' })
-  for (const [city, country, country_code, timezone, before, after] of [
-    ['Brussels', 'Belgium', 'BE', 'Europe/Brussels', '01:59 AM', '03:00 AM'],
-    ['Mumbai', 'India', 'IN', 'Asia/Kolkata', '06:29 AM', '06:30 AM'],
-    ['Toronto', 'Canada', 'CA', 'America/Toronto', '08:59 PM', '09:00 PM'],
-  ]) {
-    test(city + ' follows its network zone across the European DST boundary', async ({ page }) => {
-      // At 01:00 UTC on March 29, only the Belgian clock skips an hour.
-      await page.clock.install({ time: new Date('2026-03-29T00:59:20Z') })
-      await page.route(geoURL, async (route) => {
-        expect(route.request().headers().referer).toBeUndefined()
-        await route.fulfill({ json: { city, country, country_code, timezone } })
-      })
+for (const [timezoneId, instant, before, after] of [
+  ['Asia/Kathmandu', '2026-01-15T16:59:20Z', '08:59 AM', '09:00 AM'],
+  ['Europe/Brussels', '2025-03-09T09:59:20Z', '01:59 AM', '03:00 AM'],
+  ['America/Toronto', '2026-07-01T06:59:20Z', '11:59 PM', '12:00 AM'],
+  ['Asia/Tokyo', '2027-01-01T11:59:20Z', '04:59 AM', '05:00 AM'],
+]) {
+  test.describe('Victoria clock on a device in ' + timezoneId, () => {
+    test.use({ timezoneId, reducedMotion: 'reduce' })
+    test('keeps Victoria time through the minute change without a lookup', async ({ page }) => {
+      await page.clock.install({ time: new Date(instant) })
       await page.goto('./')
       const clock = page.locator('.local')
-      await expect(clock).toHaveAttribute('title', new RegExp(timezone))
-      await expect(clock.locator('.country')).toHaveText(country)
-      await expect(clock).toContainText(city + ', ')
-      await expect(clock).toContainText(before)
+      await expect(clock).toHaveText('Victoria, Canada ' + before)
       await page.clock.fastForward(40000)
-      await expect(clock).toContainText(after)
+      await expect(clock).toHaveText('Victoria, Canada ' + after)
       await page.setViewportSize({ width: 320, height: 720 })
-      await expect(clock.locator('.countryCode')).toBeVisible()
+      const label = clock.locator('span')
+      expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await expect(page.locator('#about .bio')).toContainText('Victoria, British Columbia')
       await fits(page)
     })
+  })
+}
+
+test('footer centers the social links independently of the contact text and top arrow', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('./')
+  await page.evaluate(() => document.fonts.ready)
+  const arrow = page.getByRole('link', { name: 'Back to top' })
+  await expect(arrow).toHaveAttribute('href', '#top')
+  await expect(arrow).toHaveText('')
+  await expect(arrow.locator('svg')).toBeVisible()
+  for (const width of [1440, 820, 761, 390, 320]) {
+    await page.setViewportSize({ width, height: 840 })
+    const bounds = await page.locator('footer').evaluate((footer) => {
+      const box = (selector: string) => footer.querySelector(selector)!.getBoundingClientRect()
+      return {
+        social: box('.social'),
+        top: box('.toTop'),
+        copyright: box('small'),
+        left: box('.wrap').left,
+        text: ['.eyebrow', 'h2', '.email'].map((selector) => box(selector).left),
+      }
+    })
+    const { social, top, copyright, left, text } = bounds
+    expect(Math.abs(social.left + social.width / 2 - width / 2)).toBeLessThan(1)
+    expect(text.every((x) => Math.abs(x - left) < 10)).toBe(true)
+    expect(copyright.right <= social.left || copyright.top >= social.bottom).toBe(true)
+    expect(top.left).toBeGreaterThan(social.right)
+    expect(Math.min(top.width, top.height)).toBeGreaterThanOrEqual(44)
   }
 })
 
@@ -828,6 +837,7 @@ test.describe('mobile hero', () => {
       const stage = page.locator('.stage')
       const unmaskedFrame = async () => {
         await expect(stage.locator('.windows, #apertures')).toHaveCount(0)
+        await expect(stage.locator('.sceneCrop')).not.toHaveCSS('border-radius', '0px')
         const frame = await stage.screenshot()
         // Allow small highlights and the paper outside the rounded corners.
         // One white box alone would cover at least 1/12 of the picture.
@@ -850,6 +860,7 @@ test.describe('mobile hero', () => {
       for (let rotation = 0; rotation < 2; rotation++) {
         await page.setViewportSize({ width: height, height: width })
         await expect(panes).toHaveCount(10)
+        await expect(stage.locator('.sceneCrop')).toHaveCSS('border-radius', '0px')
         await expect(stage.locator('.windows')).toHaveCSS('opacity', '1')
         const start = await positions()
         await expect.poll(positions).not.toEqual(start)

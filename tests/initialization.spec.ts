@@ -4,12 +4,6 @@ import { observeScene, reportScene } from '../src/components/sceneReadiness'
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    // Keep the warm reload test's real HTTP cache and avoid external IP lookups.
-    const fetch = window.fetch
-    window.fetch = (input, init) =>
-      input === 'https://get.geojs.io/v1/ip/geo.json'
-        ? Promise.resolve(Response.json({}))
-        : fetch(input, init)
     const phases: string[] = []
     Object.assign(window, { phases })
     function record() {

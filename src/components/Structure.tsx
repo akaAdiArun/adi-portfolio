@@ -160,8 +160,8 @@ export function Footer() {
             )}
             <Resume />
           </div>
-          <a href="#top">
-            Back to top <Arrow angle={-90} size={17} />
+          <a href="#top" className="toTop" aria-label="Back to top">
+            <Arrow angle={-90} size={24} />
           </a>
         </div>
       </div>

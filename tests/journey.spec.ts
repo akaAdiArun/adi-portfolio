@@ -2,10 +2,6 @@ import { test, expect } from '@playwright/test'
 import { profile } from '../src/content'
 import sharp from 'sharp'
 
-test.beforeEach(async ({ page }) => {
-  await page.route('https://get.geojs.io/**', (route) => route.fulfill({ json: {} }))
-})
-
 test('floating controls, keyboard and wheel progress follow document size across routes', async ({
   page,
 }) => {

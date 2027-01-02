@@ -4,7 +4,6 @@ import dynamic from 'next/dynamic'
 import { profile, asset } from '@/content'
 import { reportScene } from './sceneReadiness'
 import { supportsScene } from './introSky'
-import { visitorPlace, type Place } from './visitor'
 import { Arrow } from './Structure'
 import { animatePanes, wideWindows } from './panes'
 
@@ -30,61 +29,41 @@ class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
   }
 }
 
-function LocalTime() {
-  const [{ place, time, zone }, setClock] = useState<{ place?: Place; time: string; zone: string }>({
-    time: '',
-    zone: '',
-  })
+function victoriaClock() {
+  const format = (timeZone: string) =>
+    new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  const local = format('America/Vancouver')
+  // BC adopted permanent UTC−7 on March 8, 2026. Older time-zone data
+  // still reports 04:00 instead of 05:00 at noon UTC the following winter.
+  const oldRules = local.format(Date.UTC(2027, 0, 1, 12)).startsWith('04')
+  if (oldRules && Date.now() >= Date.UTC(2026, 2, 8, 10)) return format('Etc/GMT+7')
+  return local
+}
+
+function VictoriaTime() {
+  const [time, setTime] = useState('')
   useEffect(() => {
-    let active = true
-    let location: Place | undefined
+    const clock = victoriaClock()
     let timer: number
-    const locate = async () => {
-      const result = await visitorPlace()
-      if (active && result) {
-        location = result
-        tick()
-      }
-    }
     function tick() {
       window.clearTimeout(timer)
       const now = new Date()
-      const parts = new Intl.DateTimeFormat('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: location?.timeZone,
-        timeZoneName: 'short',
-      }).formatToParts(now)
-      const zone = parts.find((part) => part.type === 'timeZoneName')?.value
-      const time = parts
-        .filter((part) => part.type !== 'timeZoneName')
-        .map((part) => part.value)
-        .join('')
-        .trim()
-      setClock({ place: location, time, zone: zone || 'Local time' })
+      setTime(clock.format(now))
       timer = window.setTimeout(tick, 60000 - (now.getTime() % 60000))
     }
     tick()
-    if (document.documentElement.classList.contains('initializing')) {
-      window.addEventListener('intro-end', locate, { once: true })
-    } else void locate()
     document.addEventListener('visibilitychange', tick)
     return () => {
-      active = false
-      window.removeEventListener('intro-end', locate)
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', tick)
     }
   }, [])
   return (
-    <div
-      className="local"
-      title={
-        place
-          ? `Approximate IP location · ${place.city}, ${place.country} · ${place.timeZone} (${zone})`
-          : 'Device time'
-      }
-    >
+    <div className="local">
       <svg
         width="19"
         height="19"
@@ -98,16 +77,7 @@ function LocalTime() {
         <ellipse cx="12" cy="12" rx="4.6" ry="10" />
         <path d="M2 12h20M4 6.5Q12 10 20 6.5M4 17.5Q12 14 20 17.5" />
       </svg>
-      <span>
-        {place ? (
-          <>
-            {place.city}, <span className="country">{place.country}</span>
-            <span className="countryCode">{place.code}</span>
-          </>
-        ) : (
-          zone
-        )}
-      </span>{' '}
+      <span>Victoria, Canada</span>{' '}
       <b />
       {time}
     </div>
@@ -250,7 +220,7 @@ export default function Hero() {
         )}
       </div>
       <div className="heroBar">
-        <LocalTime />
+        <VictoriaTime />
         <a className="explore" href="#about">
           Scroll to explore <Arrow angle={90} size={16} />
         </a>

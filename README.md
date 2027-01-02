@@ -62,7 +62,7 @@ I’m looking for an entry-level role in software development or business analys
 - **Floating objects.** [Three.js, React Three Fiber and Rapier](src/components/Scene.tsx) move the rings and glass in zero gravity. [GLSL shaders](src/components/studio.ts) draw the reflections, refraction and charcoal waves. The [windows](src/components/panes.ts) mask a single scene.
 - **Living type.** The [atmosphere compositor](src/components/introSky.ts) uses a shared clock and viewport coordinates for the greeting, lettering, 3D scene and contact section. The [fluid cursor](src/components/Fluid.tsx) uses WebGL 2 to simulate velocity and dye on separate grids.
 - **Motion and access.** [GSAP, ScrollTrigger and Lenis](src/components/Motion.tsx) coordinate the scroll animations. [Page transitions](src/components/TransitionLink.tsx) keep the destination visible as the frame expands. The [responsive layout](src/styles/global.css) supports touch, keyboard navigation, reduced motion and a static fallback for the 3D scene.
-- **Visitor clock.** The [clock](src/components/visitor.ts) requests an approximate location and time zone from [GeoJS](https://www.geojs.io/docs/v1/endpoints/geo/) after the intro. GeoJS receives the visitor’s public IP. The site keeps the display fields in memory and falls back to the device time zone if the lookup fails.
+- **Victoria time.** The [clock](src/components/Hero.tsx) shows my local time in Victoria, Canada. It uses the browser’s built-in time zone data for `America/Vancouver` without looking up your location.
 
 </details>
 
